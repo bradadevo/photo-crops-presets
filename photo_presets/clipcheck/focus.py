@@ -33,7 +33,7 @@ FRAME_SOFT = 1.6  # the sharpest part this many times wider than usual: the whol
 FAST_SUBJECT = 20.0  # % of the frame width a second: the subject moves fast across the frame
 TOO_CLOSE = 0.9  # the subject taller than this share of the frame
 MIN_RUN = 0.5  # seconds
-SHARP_THING = 1.6  # a car, a truck or another person this close to the sharpest part: it was in focus
+SHARP_THING = 1.8  # a car, a truck or another person this close to the sharpest part: it was in focus
 JOIN = 0.8  # seconds: soft stretches closer than this are one
 
 PERSON = 0
@@ -271,6 +271,40 @@ class Point:
     sharp_boxes: list = field(default_factory=list)
     named: str = ""  # a thing in the picture that was sharp instead ("truck")
     speed: float = 0.0  # the subject across the frame (% width a second)
+    named_box: tuple | None = None  # where the sharp thing is (also when they were only a little soft)
+    in_focus: str = ""  # what that thing is, for its label ("truck", "person")
+    focus_box: tuple | None = None  # the sharpest area as one box (the biggest patch of sharpest tiles)
+
+
+def _patch(boxes: list) -> tuple | None:
+    """The biggest patch of touching sharpest tiles, as one box (where the focus sat, drawn once)."""
+    if not boxes:
+        return None
+    left = set(range(len(boxes)))
+    touch = lambda a, b: a[0] <= b[2] + 1e-6 and b[0] <= a[2] + 1e-6 and a[1] <= b[3] + 1e-6 and b[1] <= a[3] + 1e-6
+    best = []
+    while left:
+        group, todo = [], [left.pop()]
+        while todo:
+            i = todo.pop(); group.append(i)
+            near = [j for j in left if touch(boxes[i], boxes[j])]
+            left -= set(near); todo += near
+        if len(group) > len(best):
+            best = group
+    g = [boxes[i] for i in best]
+    return (min(b[0] for b in g), min(b[1] for b in g), max(b[2] for b in g), max(b[3] for b in g))
+
+
+def _focus_patch(smp: Sample) -> tuple | None:
+    """Where the focus sat, as one box: the biggest patch of the very sharpest tiles (None when that would
+    be half the picture or more: then it marks nothing useful)."""
+    if not smp.best:
+        return None
+    cols = len(smp.tiles[0])
+    top = [(c / cols, r / ROWS, (c + 1) / cols, (r + 1) / ROWS) for r in range(ROWS) for c in range(cols)
+           if smp.tiles[r][c] is not None and smp.tiles[r][c] <= smp.best * 1.08]
+    b = _patch(top)
+    return b if b and (b[2] - b[0]) * (b[3] - b[1]) < 0.5 else None
 
 
 def _where(s: Sampled, smp: Sample, box) -> tuple[str, list]:
@@ -351,16 +385,20 @@ def analyze(s: Sampled, pick: dict | None = None, camera_speed=None, lens: dict 
         else:
             state = "sharp"
         where, boxes = _where(s, smp, who.box) if smp.best else ("", [])
-        named = ""
-        if state == "soft":
+        named, named_box, in_focus = "", None, ""
+        if state in ("soft", "slightly_soft"):  # (what was sharp instead: named only when they were really soft)
             sharp_enough = lambda o: o.width and o.edges >= 60 and o.width <= smp.best * SHARP_THING and o.width * 1.4 <= who.width
             cand = [o for o in smp.objects if sharp_enough(o)]
             others = [q for k, q in enumerate(smp.people) if k != p and sharp_enough(q)]
-            if cand:
-                named = max(cand, key=lambda o: (o.box[2] - o.box[0]) * (o.box[3] - o.box[1])).name
-            elif others:
-                named = "another person"
-        points.append(Point(smp.t, round(ratio, 2) if ratio else None, state, where, who.box, boxes, named, round(speed, 1)))
+            area = lambda o: (o.box[2] - o.box[0]) * (o.box[3] - o.box[1])
+            thing = max(cand, key=area) if cand else max(others, key=area) if others else None
+            if thing is not None:
+                named_box = tuple(round(x, 4) for x in thing.box)
+                in_focus = thing.name if cand else "person"
+                if state == "soft":
+                    named = thing.name if cand else "another person"
+        points.append(Point(smp.t, round(ratio, 2) if ratio else None, state, where, who.box, boxes, named, round(speed, 1),
+                            named_box, in_focus, _focus_patch(smp) if state != "sharp" else None))
     step = (s.samples[1].t - s.samples[0].t) if len(s.samples) > 1 else 0.25
     runs = _runs(points, step, s, camera_speed)
     for r in runs:

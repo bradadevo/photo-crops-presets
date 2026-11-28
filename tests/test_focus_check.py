@@ -65,6 +65,9 @@ def test_focus_left_behind_an_approaching_subject_is_called_out_with_when_and_wh
     runs = [r for r in a["runs"] if r["kind"] == "focus"]
     assert runs and runs[-1]["cause"] == "behind" and runs[-1]["coming"]
     assert runs[-1]["named"] == "truck"
+    soft = [p for p in a["points"] if p["state"] == "soft"]
+    assert soft and all(p["named_box"] == (0.7, 0.4, 0.85, 0.6) and p["in_focus"] == "truck" for p in soft)  # (the green box)
+    assert all(p["focus_box"] for p in soft)
     label, detail = focus.run_text(runs[-1])
     assert label == "Subject out of focus" and "behind them" in detail and "came closer" in detail
     assert "out of focus for" in a["finding"] and "set once" in a["finding"] and "far away" in a["finding"]

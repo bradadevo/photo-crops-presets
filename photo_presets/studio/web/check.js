@@ -427,7 +427,7 @@ function paintCkViewer() {
     </div>
     <div class="ck-vbar">${isVid ? `<span class="faint">${moClock(ck.t)} of ${moClock(d.duration)}</span>${m ? `<button class="btn ghost sm" id="ck-play">${icon("film")} Play this moment</button>` : ""}${d.focus ? `<button class="chip-btn${ck.focusView ? " on" : ""}" id="ck-fview" title="Your subject's box (green sharp, red out of focus), the sharpest part of the picture (yellow) and everyone else found">${icon("target")} Focus</button>` : ""}` : `<button class="chip-btn${ck.marks ? " on" : ""}" id="ck-marks" title="Pure white areas in red, pure black in blue, the sharpest detail circled">${icon("target")} Problem areas</button>`}
       <span style="flex:1"></span>
-      ${focusing ? `<span class="faint">The original, with your subject and the sharpest part marked</span>` : anyFixOn(d) ? `<div class="seg small"><button class="${ck.after ? "" : "on"}" data-ba="0">Original</button><button class="${ck.after ? "on" : ""}" data-ba="1">Before / after</button></div>` : `<span class="faint">Switch on a fix to see it here</span>`}</div>`;
+      ${focusing ? `<div class="ck-fkey2" title="The original picture, marked"><span><i class="soft"></i>Out of focus</span><span><i class="slightly_soft"></i>A little soft</span><span><i class="sharp"></i>In focus</span><span><i class="other"></i>Other people</span></div>` : anyFixOn(d) ? `<div class="seg small"><button class="${ck.after ? "" : "on"}" data-ba="0">Original</button><button class="${ck.after ? "on" : ""}" data-ba="1">Before / after</button></div>` : `<span class="faint">Switch on a fix to see it here</span>`}</div>`;
   paintIcons(v);
   const imgs = v.querySelectorAll("img"); let left = imgs.length;
   const loaded = () => { if (--left <= 0) $("#ck-loading")?.remove(); };
@@ -489,7 +489,9 @@ async function ckPaintFocus(d) {
   const draw = (people) => {
     if (ck.t !== t || !$("#ck-fover")) return;
     let html = "";
-    if (close) html += near.sharp_boxes.map((b, i) => `<div class="fb sharpest" style="${pos(b)}">${i === 0 ? `<span>Sharpest${near.named && near.state === "soft" ? ` (the ${esc(near.named)})` : ""}</span>` : ""}</div>`).join("");
+    // green: what was in focus instead (the thing that was sharp, or else the sharpest patch of the picture)
+    const green = close && near.state !== "sharp" ? near.named_box || near.focus_box : null;
+    if (green) html += `<div class="fb infocus" style="${pos(green)}"><span>In focus${near.named_box && near.in_focus ? `: the ${esc(near.in_focus)}` : ""}</span></div>`;
     for (const p of people || []) {
       if (p.subject) continue;
       html += `<button class="fb other" style="${pos(p.box)}" data-px="${(p.box[0] + p.box[2]) / 2}" data-py="${(p.box[1] + p.box[3]) / 2}" title="${ck.picking ? "This is who should have been sharp" : `Someone else${p.ratio ? ` · ${softer(p.ratio)}` : ""}`}"></button>`;

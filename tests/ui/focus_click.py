@@ -68,7 +68,16 @@ try:
         page.click(f'.ck-moments .ck-mo[data-mo="{i}"]'); page.wait_for_timeout(2500)
         check("clicking it shows the subject out of focus on the picture", page.locator("#ck-fover .fb.subject.soft").count() == 1,
               page.locator("#ck-fover").inner_text() if page.locator("#ck-fover").count() else "no overlay")
-        check("and where the picture is sharp", page.locator("#ck-fover .fb.sharpest").count() >= 1)
+        check("and a green box on what was in focus", page.locator("#ck-fover .fb.infocus").count() == 1)
+        check("the colour key is shown", "In focus" in page.locator(".ck-fkey2").inner_text() and "Out of focus" in page.locator(".ck-fkey2").inner_text())
+        # 0:08.8: the runner close, the truck sharp beside him
+        box = page.locator("#ck-fchart").bounding_box()
+        page.mouse.click(box["x"] + box["width"] * 8.8 / d["duration"], box["y"] + 30); page.wait_for_timeout(2500)
+        g = page.locator("#ck-fover .fb.infocus")
+        lab = g.inner_text() if g.count() else ""
+        gb, pb = (g.bounding_box() if g.count() else None), page.locator("#ck-fover").bounding_box()
+        check("at 0:08.8 the green box is the truck, on the right", "the truck" in lab and gb and gb["x"] > pb["x"] + 0.55 * pb["width"], lab)
+        check("and no grid of squares", page.locator("#ck-fover .fb.sharpest").count() == 0)
         page.locator("#ck-viewer").screenshot(path=str(out / "2-focus-view.png"))
         # the chart: click a moment where he's sharpest
         sh = fo["sharpest"]

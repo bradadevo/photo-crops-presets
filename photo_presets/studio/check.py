@@ -353,7 +353,7 @@ def detail(fid: int):
         out.update(duration=r.info.duration, fps=r.info.fps)
         a = _focus(e)
         if a and a.get("subject"):
-            out["focus"] = {"points": [{k: p[k] for k in ("t", "ratio", "state", "box", "sharp_boxes", "named")} for p in a["points"]],
+            out["focus"] = {"points": [{k: p[k] for k in ("t", "ratio", "state", "box", "named", "named_box", "in_focus", "focus_box")} for p in a["points"]],
                             "runs": a["runs"], "finding": a["finding"], "missed": a["missed"], "sharpest": a["sharpest"],
                             "picked": bool(e.get("subject")), "soft": focuscheck.SOFT, "sharp": focuscheck.SHARP}
     else:
