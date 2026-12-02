@@ -1146,6 +1146,8 @@ from photo_presets.studio import check as _check  # the Check tab (how a clip or
 app.include_router(_check.router)
 from photo_presets.studio import cull as _cull  # the Culling tab (pass 1 by the app, pass 2 by you)
 app.include_router(_cull.router)
+from photo_presets.studio import mute as _mute  # the Mute tab (video noise reduction: the picture's grain, never the sound)
+app.include_router(_mute.router)
 _cull.SEND["looks"] = S.add_photos  # the Culling tab's keepers go into Looks
 
 
@@ -1869,15 +1871,50 @@ async def full_size(sid: int):
 
 @app.get("/img/zoom/{sid}/{ver}/{kind}.jpg")
 async def zoom_image(sid: int, ver: int, kind: str):
+    """after, before (the photo), or plain: the same edit with noise reduction off (its before and after)."""
     s = S.slot(sid)
-    key = ("zoom", sid, s.ver)
+    r = s.result
+    if kind == "plain":  # (the noise reduction's own before: everything else the same)
+        r = dataclasses.replace(r, recipe=pipeline.with_adjust(r.recipe, {**pipeline.adjustments(r.recipe), "noise": 0.0, "noise_color": 0.0}))
+    key = ("zoom", sid, s.ver, kind == "plain")
     with PICTURES.lock:
         pair = PICTURES.items.get(key)
     if pair is None:
-        pair = await asyncio.wrap_future(W.submit(FIX, _zoomed, s.result))
+        pair = await asyncio.wrap_future(W.submit(FIX, _zoomed, r))
         with PICTURES.lock:
             PICTURES.items[key] = pair
     return picture(pair[1] if kind == "before" else pair[0])
+
+
+@app.get("/api/slots/{sid}/noise")
+async def noise_info(sid: int):
+    """The photo's grain, measured on its own full-size pixels, the settings suggested for it, and
+    how long the AI takes the first time (then the sliders are instant)."""
+    from photo_presets import denoise
+    s = S.slot(sid)
+    r = s.result
+
+    def work():
+        p = E.prepared(r.source, r.crop)
+        full = np.asarray(p.image.convert("RGB"))
+        sug = denoise.suggest(full)
+        try:
+            from photo_presets.clipcheck import still
+            iso = still.read_exif(str(r.source)).get("iso")
+        except Exception:
+            iso = None
+        w, h = r.before.size
+        before = pipeline.matched(pipeline.to_array(r.before), r.recipe)
+        return {**sug, "iso": iso, "ai_ready": denoise.model_ready(),
+                "ai_seconds": 0 if denoise.is_kept(before, True) else round(denoise.seconds(w, h, True)),
+                "zoom_seconds": round(denoise.seconds(*_zoom_size(r), True))}
+    return await asyncio.to_thread(work)
+
+
+def _zoom_size(r: Result) -> tuple[int, int]:
+    w, h = r.before.size
+    k = ZOOM / max(w, h)
+    return round(w * k), round(h * k)
 
 
 def _adj(body: dict) -> dict:

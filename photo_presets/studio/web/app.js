@@ -306,6 +306,9 @@ function render() {
   $("#check").hidden = st.mode !== "check";
   $("#app").classList.toggle("cull-mode", st.mode === "cull");
   $("#cull").hidden = st.mode !== "cull";
+  $("#app").classList.toggle("mute-mode", st.mode === "mute");
+  $("#mute").hidden = st.mode !== "mute";
+  if (st.mode === "mute") { $$(".modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === st.mode)); renderTop(); renderMute(); return; }
   if (st.mode === "cull") { $$(".modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === st.mode)); renderTop(); renderCull(); return; }
   if (st.mode === "check") { $$(".modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === st.mode)); renderTop(); renderCheck(); return; }
   $$(".modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === st.mode));
@@ -488,7 +491,7 @@ function select(id, keepGrid) {
     const ph = st.photos.find((p) => p.id === s0.photo);
     if (ph) toast(`Now showing ${ph.name}`, { small: `"${s0.look}" is a look of that photo · click a photo on the left to go back` });
   }
-  st.current = id; st.fixing = false; st.zoom.on = false; st.tool = null; st.cropDraft = null; st.areaSel = null; st.textSel = null;
+  st.current = id; st.fixing = false; st.zoom.on = false; st.nrCheck = false; st.tool = null; st.cropDraft = null; st.areaSel = null; st.textSel = null;
   const s = slotById(id);
   if (s) st.activePhoto = s.photo;
   if (!keepGrid) st.view = "single";
@@ -534,7 +537,7 @@ function renderViewer() {
         <div class="layer"><img class="after" src="${src}" alt="${esc(cur.title)}" draggable="false" data-base="${st.fixing ? "" : `${cur.width}x${cur.height}`}"></div>
         ${st.fixing || st.zoom.on || st.compare ? "" : `<div class="texts" id="texts"></div>`}
         ${st.compare && !st.fixing ? `<div class="layer before-layer"><img class="before" src="${slotImg(cur, "before")}" alt="Original" draggable="false"></div>
-        <div class="handle"><span>${icon("compare")}</span></div><span class="tag l">Before</span><span class="tag r">After</span>` : ""}
+        <div class="handle"><span>${icon("compare")}</span></div><span class="tag l">${st.nrCheck ? "Without noise reduction" : "Before"}</span><span class="tag r">${st.nrCheck ? "With noise reduction" : "After"}</span>` : ""}
         ${st.zoom.on ? `<span class="tag zoom-tag">${icon("zoom")}<span> Zoomed · double-click or Z to fit</span></span>` : ""}
       </div>
       ${st.fixing ? fixBar() : ""}
@@ -697,7 +700,7 @@ function bindViewer(cur) {
   v.querySelectorAll("[data-rate]").forEach((b) => b.onclick = () => rate([cur.id], +b.dataset.rate === cur.rating ? 0 : +b.dataset.rate));
   v.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => {
     const a = b.dataset.act;
-    if (a === "compare") { st.compare = !st.compare; renderViewer(); if (st.zoom.on) sharpen(cur); }
+    if (a === "compare") { st.compare = !st.compare; if (!st.compare) st.nrCheck = false; renderViewer(); if (st.zoom.on) sharpen(cur); }
     if (a === "keep") toggleKeep([cur.id]);
     if (a === "export") openExport([cur.id]);
     if (a === "edit") { st.tab = "edit"; renderTabs(); }
@@ -763,7 +766,7 @@ function toggleZoom(x = 50, y = 50) {
   const cur = slotById(st.current);
   if (!cur || cur.state !== "done" || st.fixing) return;
   st.zoom.on = !st.zoom.on;
-  if (st.zoom.on) { st.zoom.x = x; st.zoom.y = y; }
+  if (st.zoom.on) { st.zoom.x = x; st.zoom.y = y; } else st.nrCheck = false;
   viewerSig = ""; renderViewer();
   if (st.zoom.on) sharpen(cur);
 }
@@ -778,7 +781,7 @@ function sharpen(cur) {
     big.onerror = res;
     big.src = `/img/zoom/${cur.id}/${cur.ver}/${kind}.jpg`;
   });
-  Promise.all([load("#frame img.after", "after"), st.compare ? load("#frame img.before", "before") : null]).then(() => {
+  Promise.all([load("#frame img.after", "after"), st.compare ? load("#frame img.before", st.nrCheck ? "plain" : "before") : null]).then(() => {
     const t = $("#frame .zoom-tag");
     if (t && f?.isConnected) t.lastChild.textContent = " Zoomed · double-click or Z to fit";
   });
@@ -1765,13 +1768,14 @@ let dragDepth = 0;
 window.addEventListener("dragenter", (e) => {
   if (![...e.dataTransfer.types].includes("Files")) return;
   dragDepth++; $("#drop").hidden = false;
-  $("#drop b").textContent = st.mode === "check" ? "Drop to assess these clips or photos" : "Drop to add photos";
+  $("#drop b").textContent = st.mode === "check" ? "Drop to assess these clips or photos" : st.mode === "mute" ? "Drop clips to mute their noise" : "Drop to add photos";
 });
 window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("#drop").hidden = true; } });
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", async (e) => {
   e.preventDefault(); dragDepth = 0; $("#drop").hidden = true;
   if (st.mode === "check") { ckUpload(await droppedFiles(e.dataTransfer)); return; }
+  if (st.mode === "mute") { muUpload(await droppedFiles(e.dataTransfer)); return; }
   if (st.mode === "cull") { toast("Add a shoot with + (Add a folder)", { small: "Culling works on your folders where they are, so nothing is copied" }); return; }
   if (e.target.closest?.("#r-order")) return;
   if (e.target.closest?.(".kit-drop")) { for (const f of e.dataTransfer?.files || []) await addLogo(f); return; }
@@ -1860,7 +1864,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.target.closest?.("input, textarea, select")) return;
-  if (undoKey && st.mode === "check") return;  // (the Assessor tab never changes your looks)
+  if (undoKey && (st.mode === "check" || st.mode === "mute")) return;  // (the Assessor and Mute tabs never change your looks)
   if (undoKey) { e.preventDefault(); (e.shiftKey ? redo : undo)(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && !String(window.getSelection())) {
     const cur = slotById(st.current);
@@ -1887,7 +1891,7 @@ document.addEventListener("keydown", (e) => {
   else if ((k === " " || k === "p") && cur?.state === "done") { e.preventDefault(); toggleKeep([cur.id]); }
   else if ((k === " " || k === "p") && cur) { e.preventDefault(); toast("This look is still being made; pick it when it's done"); }
   else if (k === " " || k === "p") { e.preventDefault(); toast("Nothing to pick yet", { small: "Make some looks, then press Space on the ones you like" }); }
-  else if (k === "c" && cur?.state === "done") { st.compare = !st.compare; st.view = "single"; viewerSig = ""; render(); if (st.zoom.on) sharpen(cur); }
+  else if (k === "c" && cur?.state === "done") { st.compare = !st.compare; if (!st.compare) st.nrCheck = false; st.view = "single"; viewerSig = ""; render(); if (st.zoom.on) sharpen(cur); }
   else if (k === "b" && cur?.state === "done" && !e.repeat) {
     st.compare = true; st.split = 100; viewerSig = ""; renderViewer();
     const up = (u) => { if (u.key.toLowerCase() === "b") { st.compare = false; st.split = 50; renderViewer(); document.removeEventListener("keyup", up); } };

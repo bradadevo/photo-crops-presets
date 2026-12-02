@@ -16,6 +16,7 @@
       <button role="tab" data-mode="reel" title="Make an Instagram reel from your looks">Reel</button>
       <button role="tab" data-mode="cull" title="Cull an event: the app's first pass marks every photo keep or reject, then you go through it">Culling</button>
       <button role="tab" data-mode="check" title="How a clip or photo was shot, what's holding it back, a fix for the file and what to change next time">Assessor</button>
+      <button role="tab" data-mode="mute" title="Mute the noise in your videos: grain and color speckle cleaned by AI, one clip or many (the sound is left as it is)">Mute</button>
     </nav>
     <div class="top-right">
       <div id="run-pill" class="run-pill" hidden></div>
@@ -82,6 +83,7 @@
   </main>
 
   <section id="check" class="check" aria-label="Assessor" hidden></section>
+  <section id="mute" class="mute check" aria-label="Mute: video noise reduction" hidden></section>
   <section id="cull" class="cull" aria-label="Culling" hidden></section>
 
   <aside class="inspector" id="inspector" aria-label="Looks and adjustments">
@@ -114,5 +116,6 @@
 <script src="/static/find.js"></script>
 <script src="/static/check.js"></script>
 <script src="/static/cull.js"></script>
+<script src="/static/mute.js"></script>
 </body>
 </html>

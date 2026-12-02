@@ -1769,3 +1769,53 @@ body:has(#modal-root .scrim) #toasts { top: 16px; bottom: auto; }
 .ck-pic .tag.pickhint { top: auto; bottom: 8px; background: #2ad4c4; color: #062a27; font-weight: 600; }
 
 .nowrap { white-space: nowrap; }
+
+/* Noise reduction (Looks → Advanced) */
+.nr-head { margin: 0 0 8px; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
+.nr-head small { font-size: 11.5px; }
+.nr-method { margin-bottom: 8px; }
+.nr-btns { gap: 8px; margin-top: 6px; }
+.nr-btns .btn.on { border-color: var(--accent); color: var(--accent); }
+
+/* Mute (video noise reduction) */
+.app.mute-mode { grid-template-columns: 0 minmax(0, 1fr) 0; grid-template-areas: "top top top" "check check check"; }
+.app.mute-mode .rail, .app.mute-mode .stage, .app.mute-mode .inspector { display: none; }
+.mute .ck-row { grid-template-columns: 20px 64px 1fr 22px; }
+.mu-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.mu-top h2 { margin: 0 0 2px; font-size: 17px; }
+.mu-top .ck-facts { margin: 0; color: var(--muted); font-size: 12.5px; }
+.mu-grain { flex: none; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+.mu-grain.g-heavy, .mu-grain.g-very-heavy { color: #ffb4a8; border-color: rgba(255,93,93,.45); }
+.mu-grain.g-visible { color: #f5c443; border-color: rgba(245,196,67,.45); }
+.mu-pic { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; cursor: crosshair; user-select: none; touch-action: none; }
+.mu-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.mu-pic.full img { image-rendering: auto; }
+.mu-pic .mu-before { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+.mu-pic .handle { position: absolute; top: 0; bottom: 0; left: var(--split); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.4); cursor: ew-resize; }
+.mu-pic .handle span { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; background: #fff; color: #111; display: grid; place-items: center; }
+.mu-pic .handle svg { width: 16px; height: 16px; }
+.mu-pic .tag { position: absolute; top: 8px; font-size: 11px; padding: 2px 8px; border-radius: 5px; background: rgba(0,0,0,.65); color: #fff; }
+.mu-pic .tag.l { left: 8px; } .mu-pic .tag.r { right: 8px; }
+.mu-wait { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; background: rgba(0,0,0,.45); color: #fff; font-size: 13px; }
+.mu-wait[hidden] { display: none; }
+.mu-bar { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.mu-bar input[type=range] { flex: 1; }
+.mu-bar output { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; min-width: 48px; text-align: right; }
+.mu-hint { margin: 6px 0 14px; font-size: 12px; }
+.mu-methods { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.mu-method { text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; }
+.mu-method small { color: var(--muted); font-size: 11.5px; }
+.mu-method.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.mu-method:disabled { opacity: .5; cursor: default; }
+.mu-side .sub-label { display: block; margin: 10px 0 6px; }
+.mu-side .btn.wide { width: 100%; margin-top: 8px; justify-content: center; }
+.mu-note { font-size: 11.5px; margin-top: 12px; }
+.mu-progress { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.mu-progress .bar { height: 6px; border-radius: 3px; background: var(--panel-3); overflow: hidden; }
+.mu-progress .bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+.mu-progress p { margin: 0; font-size: 12.5px; }
+.mu-made-row { display: grid; grid-template-columns: 18px 1fr auto auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+.mu-made-row svg { width: 15px; height: 15px; color: var(--accent); }
+.mu-made-row small { display: block; }
+.mu-hello { max-width: 640px; margin: 0 auto; }
+.mu-steps { text-align: left; max-width: 560px; color: var(--text); padding-left: 20px; display: grid; gap: 6px; font-size: 13px; }

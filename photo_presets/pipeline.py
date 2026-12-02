@@ -146,7 +146,10 @@ ADJUST = {
     "kit_pop": 0.0,
     "grade_sh_hue": 210.0, "grade_sh": 0.0, "grade_mid_hue": 30.0, "grade_mid": 0.0, "grade_hi_hue": 40.0, "grade_hi": 0.0,
     # Advanced: finishing
-    "noise": 0.0,        # noise reduction (0-1)
+    "noise": 0.0,        # noise reduction: luminance, the grain (0-1)
+    "noise_color": 0.0,  # noise reduction: color noise, the blotches and speckle (0-1)
+    "noise_detail": 0.5, # noise reduction: real texture kept (0-1)
+    "noise_ai": 1.0,     # noise reduction by the AI (1) or the classic way (0); see denoise.py
     "sharpen": 0.0,      # a final crispness (0-1)
     "vignette": 0.0,     # - darker corners, + lighter
     # Tone curves (see curves.py): points "x,y;x,y" on 0-255, on the whole photo, the players or the background
@@ -161,7 +164,10 @@ FILL_RATIO = 0.85  # it lifts a player until they are this bright next to the ba
 
 def adjustments(recipe: dict) -> dict:
     a = recipe.get("adjust") or {}
-    return {k: type(v)(a.get(k, v)) for k, v in ADJUST.items()}
+    out = {k: type(v)(a.get(k, v)) for k, v in ADJUST.items()}
+    if a.get("noise") and "noise_color" not in a:  # (saved before color noise had its own slider: it went with the grain)
+        out["noise_color"] = out["noise"]
+    return out
 
 
 def adjusted(recipe: dict) -> bool:
@@ -235,7 +241,7 @@ def finish(before: np.ndarray, look: np.ndarray, recipe: dict, alpha: np.ndarray
     if adj["saturation"]:
         lum = (out[..., 0] * 0.299 + out[..., 1] * 0.587 + out[..., 2] * 0.114)[..., None]
         out = lum + (out - lum) * (1 + adj["saturation"])
-    out = advanced(out, adj, alpha, faces, notes)
+    out = advanced(out, adj, alpha, faces, notes, before)
     return np.clip(out, 0, 1).astype(np.float32), notes
 
 
@@ -405,18 +411,6 @@ def _face_light(out: np.ndarray, k: float, faces: list, alpha: np.ndarray | None
     return out * (1 - m[..., None]) + lifted * m[..., None]
 
 
-def _denoise(out: np.ndarray, k: float) -> np.ndarray:
-    """Grain and color speckle smoothed, edges kept (strong color noise first: it is the ugliest)."""
-    img = np.clip(out, 0, 1).astype(np.float32)
-    ycc = cv2.cvtColor(img, cv2.COLOR_RGB2YCrCb)
-    W = img.shape[1]
-    ycc[..., 1:] = ycc[..., 1:] * (1 - k) + _blur(ycc[..., 1:], max(1.0, W / 500) * (0.5 + k)) * k
-    y = ycc[..., 0]
-    smooth = cv2.bilateralFilter(y, d=0, sigmaColor=0.02 + 0.06 * k, sigmaSpace=max(1.5, W / 900) * (1 + k))
-    ycc[..., 0] = y * (1 - k * 0.85) + smooth * k * 0.85
-    return cv2.cvtColor(ycc, cv2.COLOR_YCrCb2RGB)
-
-
 def _vignette(out: np.ndarray, k: float) -> np.ndarray:
     H, W = out.shape[:2]
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -427,7 +421,8 @@ def _vignette(out: np.ndarray, k: float) -> np.ndarray:
     return 1 - (1 - out) * (1 - k * 0.5 * edge)[..., None]
 
 
-def advanced(out: np.ndarray, adj: dict, alpha: np.ndarray | None, faces: list | None, notes: list) -> np.ndarray:
+def advanced(out: np.ndarray, adj: dict, alpha: np.ndarray | None, faces: list | None, notes: list,
+             before: np.ndarray | None = None) -> np.ndarray:
     """The Advanced sliders, in a pro order: color, then the player and background, then the finish."""
     if adj["vibrance"]:
         out = _vibrance(out, adj["vibrance"])
@@ -446,8 +441,10 @@ def advanced(out: np.ndarray, adj: dict, alpha: np.ndarray | None, faces: list |
             out = _face_light(out, adj["face_light"], faces, alpha)
         else:
             notes.append("no faces found here, so Face light was skipped")
-    if adj["noise"]:
-        out = _denoise(out, adj["noise"])
+    if adj["noise"] or adj["noise_color"]:  # (taken out of the photo and carried through the look; see denoise.py)
+        from photo_presets import denoise
+        out = denoise.through_look(before, out, adj) if before is not None and before.shape == out.shape \
+            else denoise.reduce(out, adj)
     if adj["sharpen"]:
         out = _sharpened(out, adj["sharpen"], max(0.8, out.shape[1] / 1600))
     if adj["vignette"]:

@@ -181,7 +181,8 @@ const ADVANCED = [
   ["curve", "Tone curve", null],
   ["mixer", "Color mixer", null],
   ["grading", "Color grading", null],
-  ["finish", "Finishing", [["noise", "Noise reduction", 0, 1, 0.05, "pct"], ["sharpen", "Sharpen", 0, 1, 0.05, "pct"], ["vignette", "Vignette", -1, 1, 0.05]]],
+  ["noise", "Noise reduction", null],
+  ["finish", "Finishing", [["sharpen", "Sharpen", 0, 1, 0.05, "pct"], ["vignette", "Vignette", -1, 1, 0.05]]],
 ];
 const MIX_COLORS = [["red", "Red", "#e5484d"], ["orange", "Orange", "#f08c2e"], ["yellow", "Yellow", "#f2cf1d"], ["green", "Green", "#3fb950"],
   ["aqua", "Aqua", "#2fc6c6"], ["blue", "Blue", "#3b82f6"], ["purple", "Purple", "#8b5cf6"], ["magenta", "Magenta", "#e04fbf"]];
@@ -189,13 +190,14 @@ const GRADES = [["sh", "Shadows"], ["mid", "Midtones"], ["hi", "Highlights"]];
 const CURVE_PARTS = [["all", "Whole photo"], ["player", "Players"], ["bg", "Background"]];
 const CURVE_CHS = [["rgb", "RGB", "#e8ecf2"], ["r", "Red", "#ff5a5f"], ["g", "Green", "#3fd07a"], ["b", "Blue", "#4d8dff"]];
 const CURVE_KEYS = CURVE_PARTS.flatMap(([p]) => CURVE_CHS.map(([c]) => `curve_${p}_${c}`));
-const ADJ_DEFAULT = { strength: 100, grade_sh_hue: 210, grade_mid_hue: 30, grade_hi_hue: 40, ...Object.fromEntries(CURVE_KEYS.map((k) => [k, ""])) };
+const ADJ_DEFAULT = { strength: 100, noise_detail: 0.5, noise_ai: 1, grade_sh_hue: 210, grade_mid_hue: 30, grade_hi_hue: 40, ...Object.fromEntries(CURVE_KEYS.map((k) => [k, ""])) };
 /* Which Advanced sliders each fold holds (to show how many are in use) */
 const ADV_KEYS = {
   punch: ADVANCED.find((g) => g[0] === "punch")[2].map((r) => r[0]), player: ADVANCED.find((g) => g[0] === "player")[2].map((r) => r[0]),
   finish: ADVANCED.find((g) => g[0] === "finish")[2].map((r) => r[0]), curve: CURVE_KEYS,
   mixer: [...MIX_COLORS.flatMap(([c]) => ["h", "s", "l"].map((x) => `mix_${c}_${x}`)), "kit_pop"],
   grading: GRADES.map(([g]) => `grade_${g}`),
+  noise: ["noise", "noise_color", "noise_detail", "noise_ai"],
 };
 Object.assign(SLIDER_TIPS, {
   vibrance: "More color where it's dull, while skin stays natural", clarity: "Midtone punch: muscles, kit folds, faces get depth",
@@ -205,7 +207,10 @@ Object.assign(SLIDER_TIPS, {
   p_sharpen: "A crisper player (the background is left soft)", face_light: "Brighter faces, softly, as if lit with a reflector",
   rim_light: "A soft glow around the player's edge, like stadium backlight", bg_blur: "The background soft, like a fast lens",
   bg_saturation: "The background's color: left down to black and white", bg_warmth: "The background alone, cooler or warmer",
-  noise: "Smooths grain from high ISO, keeping edges", sharpen: "A final crispness on the whole picture",
+  noise: "Luminance: takes away the grain (the speckle in brightness from high ISO), edges kept",
+  noise_color: "Color: takes away color noise (red, green and blue speckle and blotches in dark areas)",
+  noise_detail: "Detail: how much real texture is kept (skin, fabric, grass). Higher keeps more, with a little grain; lower is smoother",
+  sharpen: "A final crispness on the whole picture",
   vignette: "Left darkens the corners, right lightens them", kit_pop: "Makes the picked kit color richer and deeper, nothing else",
   ...Object.fromEntries(MIX_COLORS.flatMap(([c, l]) => [[`mix_${c}_h`, `Moves ${l.toLowerCase()}s toward the next colors`],
     [`mix_${c}_s`, `${l}s more or less colorful`], [`mix_${c}_l`, `${l}s lighter or darker`]])),
@@ -368,6 +373,13 @@ function renderEdit(cur) {
         ${a.kit_color ? sliderRow(["kit_pop", "Pop", 0, 1, 0.05, "pct"]) : ""}</div>`,
     curve: curveEditor(a),
     grading: GRADES.map(([g, l]) => `<div class="grade-row">${sliderRow([`grade_${g}_hue`, `${l} color`, 0, 360, 1, "deg", "hue"])}${sliderRow([`grade_${g}`, l, 0, 1, 0.05, "pct"])}</div>`).join(""),
+    noise: `<p class="nr-head" id="nr-head">${nrHead(cur)}</p>
+      <div class="seg full small nr-method" role="group" aria-label="How the noise is cleaned">
+        <button data-nr-ai="1" class="${a.noise_ai >= 0.5 ? "on" : ""}" title="The AI denoiser, trained on real camera noise: the cleanest result, keeps eyes, letters and edges. About a minute on a full-size photo when you export">AI · best</button>
+        <button data-nr-ai="0" class="${a.noise_ai < 0.5 ? "on" : ""}" title="A classic filter: quicker, good for light grain">Classic · fast</button></div>
+      ${sliderRow(["noise", "Luminance", 0, 1, 0.05, "pct"])}${sliderRow(["noise_color", "Color", 0, 1, 0.05, "pct"])}${sliderRow(["noise_detail", "Detail", 0, 1, 0.05, "pct"])}
+      <div class="inline nr-btns"><button class="btn small" id="nr-auto" title="Settings for the grain measured in this photo">${icon("wand")} Auto</button>
+        <button class="btn small${st.nrCheck ? " on" : ""}" id="nr-check" title="Zoom in with before and after side by side (before: this edit without noise reduction). Drag the line to compare">${icon("zoom")} Check at 100%</button></div>`,
   };
   const advanced = group("advanced", "Advanced",
     ADVANCED.map(([g, title, rows]) => `<details class="group sub" data-g="adv-${g}" ${st.openGroups[`adv-${g}`] ? "open" : ""}>
@@ -416,6 +428,56 @@ function renderEdit(cur) {
   bindEditPane(cur, pane);
 }
 
+/* Noise reduction: the grain measured on the photo's own pixels, the method, and checking it at 100% */
+const nrInfo = new Map();  // slot id + version -> what /noise said
+function nrHead(cur) {
+  const n = nrInfo.get(`${cur.id}:${cur.ver}`);
+  if (!n) return `<span class="faint">Measuring the grain…</span>`;
+  return `<b>${n.grain === "clean" ? "Clean" : n.grain[0].toUpperCase() + n.grain.slice(1)} grain</b>${n.iso ? ` · ISO ${n.iso}` : ""}
+    <small class="faint">${n.grain === "clean" ? "Little to clean here" : `Auto suggests luminance ${Math.round(n.noise * 100)}, color ${Math.round(n.noise_color * 100)}`}</small>`;
+}
+async function nrLoad(cur) {
+  const k = `${cur.id}:${cur.ver}`;
+  if (nrInfo.has(k)) return nrInfo.get(k);
+  const n = await api(`/api/slots/${cur.id}/noise`, undefined, { quiet: true }).catch(() => null);
+  if (n) nrInfo.set(k, n);
+  return n;
+}
+function bindNoise(cur, pane, vals, setAdj) {
+  const head = $("#nr-head", pane);
+  if (!head) return;
+  nrLoad(cur).then(() => { if (head.isConnected) head.innerHTML = nrHead(cur); });
+  // the first AI clean of a photo takes a few seconds (then every slider is instant): said once
+  const warn = () => {
+    const n = nrInfo.get(`${cur.id}:${cur.ver}`);
+    if (vals.noise_ai < 0.5 || !n || n.ai_seconds < 3 || st.nrWarned?.[cur.id]) return;
+    (st.nrWarned ||= {})[cur.id] = true;
+    toast(`Cleaning the grain with AI · about ${n.ai_seconds} s`, { small: "Once for this photo: after that the noise sliders are instant" });
+  };
+  pane.querySelectorAll('input[data-k="noise"], input[data-k="noise_color"], input[data-k="noise_detail"]').forEach((r) => r.addEventListener("pointerdown", warn));
+  pane.querySelectorAll("[data-nr-ai]").forEach((b) => b.onclick = () => { if (+b.dataset.nrAi) warn(); setAdj((v) => { v.noise_ai = +b.dataset.nrAi; }); });
+  $("#nr-auto", pane)?.addEventListener("click", async () => {
+    const n = await nrLoad(cur);
+    if (!n) return;
+    warn();
+    setAdj((v) => { v.noise = n.noise; v.noise_color = n.noise_color; v.noise_detail = n.noise_detail; });
+    toast(n.grain === "clean" ? "This photo is clean: noise reduction kept light" : `Set for ${n.grain} grain${n.iso ? ` (ISO ${n.iso})` : ""}`,
+      { small: "Check at 100% to see it up close" });
+  });
+  $("#nr-check", pane)?.addEventListener("click", () => {
+    st.nrCheck = !st.nrCheck;
+    if (st.nrCheck) {
+      st.compare = true; st.split = 50; st.view = "single";
+      if (!st.zoom.on) { st.zoom.on = true; st.zoom.x = 50; st.zoom.y = 45; }
+      const n = nrInfo.get(`${cur.id}:${cur.ver}`);
+      if (vals.noise_ai >= 0.5 && (vals.noise || vals.noise_color) && n?.zoom_seconds > 5)
+        toast(`Making it at full detail · about ${n.zoom_seconds + 5} s`, { small: "Left of the line: without noise reduction. Right: with it. Drag the line, drag the picture to move around" });
+    } else { st.compare = false; st.zoom.on = false; }
+    viewerSig = ""; editSig = ""; render();
+    if (st.zoom.on) sharpen(cur);
+  });
+}
+
 function bindEditPane(cur, pane) {
   const vals = { ...cur.adjust };
   let dragSnap = null;
@@ -448,6 +510,7 @@ function bindEditPane(cur, pane) {
   bindCurve(cur, pane, vals);
   const setAdj = (change) => { const before = snapshot(slotById(cur.id)); change(vals); sendAdjust(cur.id, vals);
     afterSend(() => pushHist({ type: "slot", sid: cur.id, before, after: snapshot(slotById(cur.id)) })); };
+  bindNoise(cur, pane, vals, setAdj);
   $("#e-kit-pick", pane)?.addEventListener("click", () => { const keep = { ...st.openGroups }; setTool("kitpick"); st.openGroups = keep; editSig = ""; render(); });
   $("#e-kit-clear", pane)?.addEventListener("click", () => setAdj((v) => { v.kit_color = ""; v.kit_pop = 0; }));
   $("#e-fill", pane).onchange = (ev) => { const before = snapshot(slotById(cur.id)); vals.auto_fill = ev.target.checked; sendAdjust(cur.id, vals);

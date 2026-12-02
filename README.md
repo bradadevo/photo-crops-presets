@@ -271,13 +271,30 @@ Sliders:
   photo is flat or dark, and a second click takes it off);
   **Color mixer** (hue, saturation and lightness for eight colors, and **Kit
   color pop**: pick a kit color and make it richer); **Color grading** (a
-  color and amount for shadows, midtones and highlights); **Finishing** (Noise
-  reduction, Sharpen, Vignette). Advanced is folded away, each part folds on its
+  color and amount for shadows, midtones and highlights); **Noise reduction**
+  (below); **Finishing** (Sharpen, Vignette). Advanced is folded away, each part folds on its
   own, and a blue number shows how many settings are in use. Kit color pop:
   **Pick the kit color**, then click the kit on the picture. Double-click any
   slider to reset it.
 - **Reset all**, and **Use on all N** (these sliders on every picture with
   this look; crops, parts and text stay with each picture).
+- **Noise reduction** (Advanced), for high-ISO photos. The grain is measured on
+  the photo's own full-size pixels (*Heavy grain · ISO 20000*). **AI · best**
+  is SCUNet, a free AI denoiser trained on real camera noise (Apache-2.0, 72 MB,
+  downloaded once, runs on the Mac's graphics chip); **Classic · fast** is
+  non-local means. **Luminance** takes away the grain, **Color** the red, green
+  and blue speckle and blotches (handled apart, in YCbCr, as Lightroom's two
+  sliders), and **Detail** keeps real texture: what the cleaning took out is put
+  back on edges and structure, and a little everywhere, so skin and fabric never
+  look plastic. **Auto** sets all three for the grain measured. **Check at 100%**
+  zooms in with a line to drag: left is the same edit without noise reduction,
+  right with it. The noise is taken out of the photo itself, then carried
+  through the look (a local model of how the look changed each area's color), so
+  a look's own texture is never removed. The first AI pass on a photo takes a few
+  seconds (said once); after that the sliders are instant. Exports run the AI on
+  every pixel: about 2 minutes for a 33 MP RAW at ISO
+  20000 on an M5 (grain 7 down to 2.6). Old edits keep their look: the single
+  slider now also sets Color.
 
 And for the photo:
 - **Fix the player cut-out** (**Cut-out**): the picture shows in blue what the
@@ -462,6 +479,34 @@ picture, and plain rules.
   in a `Clip Analysis` folder next to the first file (a second report in the
   same minute gets its own name).
 The same checks run from Terminal in the clip-analyzer project.
+
+**Mute tab** (video noise reduction: it mutes the picture's grain, never the
+sound, which is copied as it is): one clip or many.
+- **Add** clips with **+** or a folder (they stay where they are), or drop them.
+  Adding never starts anything; nor does a restart.
+- **The picture**: any moment, before and after with a line to drag, the whole
+  frame or **100%** (click the picture where to look). The grain measured in the
+  clip is shown (*Heavy grain*) and the sliders start from it (**Auto**).
+- **How**: **AI · full detail** (the best), **AI · faster** (4K: the AI at half
+  size, the finest detail from the lined-up frames; about a third of the time),
+  or **Motion only** (no AI; quick). Every method first lines up the two frames
+  before and after by motion tracking and averages them in where they agree:
+  grain differs from frame to frame and the picture doesn't, so most grain goes
+  without blur and without flicker (a ball or hand that moved too far is left
+  out there). Then the AI denoiser (the photos' SCUNet) cleans what's left.
+- **Luminance**, **Color** and **Detail** as for photos; **Use on all**.
+- **Try 3 seconds** from the moment shown, then **Mute this clip** or **Mute
+  all (n)** (tick clips to mute some). Each says how long it takes; it's
+  thorough, so start a batch and keep working, or leave it overnight. As
+  measured on an M5: AI · full detail about 17 s a 4K frame (2 s at 720p), AI ·
+  faster about 6 s, Motion only about 0.5 s; an M2 takes about twice as long.
+- **Stop** any time: nothing half-made is left.
+- The result: `<clip> muted.mp4` (10-bit HEVC) or `.mov` (**ProRes 422 HQ**, for
+  editing in Final Cut) in a **Muted** folder next to the clip (`~/Movies/Muted`
+  when that folder can't be written to, or for a dropped clip), with the frame
+  rate, colors, sound and recording date of the original. The original is never
+  changed; a second mute never writes over the first. **Play** and **Show in
+  Finder** under the picture.
 
 **Edit anything on a poster, at any time** (Poster tool):
 - every word: click it to type, drag it to move it, its corner to resize it,
@@ -863,8 +908,9 @@ too: `vibrance`, `clarity`, `texture`, `dehaze`, `whites`, `blacks`;
 `bg_blur`, `bg_saturation`, `bg_warmth`; `mix_<color>_h`/`_s`/`_l` for red,
 orange, yellow, green, aqua, blue, purple and magenta; `kit_color` (#rrggbb)
 and `kit_pop`; `grade_sh_hue`/`grade_sh`, `grade_mid_hue`/`grade_mid`,
-`grade_hi_hue`/`grade_hi`; `noise`, `sharpen`, `vignette`. Most run -1 to 1
-(0: off).
+`grade_hi_hue`/`grade_hi`; `noise` (luminance), `noise_color`, `noise_detail`
+(0.5) and `noise_ai` (1: the AI, 0: classic; see `photo_presets/denoise.py`),
+`sharpen`, `vignette`. Most run -1 to 1 (0: off).
 
 **Pro color grades**: ten of VS Digital Pro's own, made here as real 3D LUTs
 (`photo_presets/grades.py` writes them to `photo_presets/luts_builtin/`), so
