@@ -449,7 +449,7 @@ const CU_WHERE = [
   ["youtube", "YouTube or widescreen", "16:9 · full detail"],
 ];
 const CU_WHERE_MORE = [
-  ["original", "Same size as the camera photo", "The crop enlarged back to the photo's full size"],
+  ["original", "Same size as the camera photo", "The crop enlarged back to the photo's full size, with AI detail"],
   ["ai", "Let AI choose each crop", "Its own shape and framing per photo (rate them with AI first)"],
 ];
 const CU_LOOKS = [
@@ -492,7 +492,7 @@ function cuPlan(p, sizeKey, fit) {
   let label = L, why = "";
   if (fixed === "widened") { label = ["ok", whole ? "Whole photo, to stay sharp" : "Widened a little to stay sharp"];
     why = sizeKey === "original" ? "Same size as the camera can only stay sharp uncropped" : "The crop was zoomed in too far for this size"; }
-  else if (fixed === "softer") label = ["warn", `Softer: enlarged ${f.toFixed(1)}×`];
+  else if (fixed === "softer") label = ["grey", f >= CU_AI_GROW ? `AI-enlarged ${f.toFixed(1)}×` : `Enlarged ${f.toFixed(2)}×: still sharp`];
   else if (fixed === "small") label = ["grey", `Smaller file: ${q.cw.toLocaleString()} × ${q.ch.toLocaleString()} px`];
   else if (whole && kind !== "none") label = ["grey", "Whole photo: already framed well"];
   if (kind === "action" && p.team_fit?.[CU_SHAPE[sizeKey]]) { label = ["ok", "Whole team, on a soft border"];
@@ -518,6 +518,9 @@ function cuPaintFinish(one) {
   const made = (what) => !!(job && job.what === what && job.state !== "now" && job.state !== "failed" && (job.folder || "").split("/").pop() === folder);  // (then the next step is the folder)
   const plans = F.what === "crop" ? all.map((id) => [id, cuPlan(cuP(id), size, F.fit)]) : [];
   const enlargedN = plans.filter(([id, pl]) => !F.out.has(id) && pl.needsFit).length;
+  // (how long the AI detail enlarger takes for them: the crops' own pixels, about 0.12 MP a second on an M5)
+  const aiSec = plans.filter(([id, pl]) => !F.out.has(id) && pl.needsFit).reduce((s, [id]) => {
+    const p = cuP(id), q = cuQual(p, size, cuPlan(p, size, "enlarge").box); return s + (q && q.f >= CU_AI_GROW ? q.cw * q.ch / 1e6 / 0.12 + 0.5 : 0); }, 0);
   const unrated = size === "ai" ? ids.filter((id) => !cuP(id).ai?.crop).length : 0;
   const folder = F.folder[F.what === "copy" ? "copy" : size] || (F.what === "copy" ? "Picks" : CU_FOLDER[size]);
   const where = (sh.folders[0] || "").split("/").filter(Boolean).pop() || "your photos";
@@ -560,8 +563,8 @@ function cuPaintFinish(one) {
           ${out ? `<span class="cu-lab grey">Left out</span>` : chip(pl.label)}
           <button class="x" data-out="${id}" title="${out ? "Put it back in" : "Leave this one out"}">${icon(out ? "plus" : "x")}</button></div>`; }).join("")}</div>
 
-      ${enlargedN ? `<div class="cu-q-h"><b>${plural(enlargedN, "crop is", "crops are")} zoomed in further than ${size === "original" ? "the camera size" : "this size"} can hold</b><small>${size === "original" ? "Same size as the camera always enlarges a crop" : "Making them bigger would make them softer"}</small></div>
-        <div class="cu-fits">${[["widen", "Widen them just enough to stay sharp", "Recommended: no quality lost"], ["native", "Keep their own pixels", "A smaller picture, never enlarged"], ["enlarge", "Enlarge them anyway", "Full size, but softer"]]
+      ${enlargedN ? `<div class="cu-q-h"><b>${plural(enlargedN, "crop is", "crops are")} zoomed in further than ${size === "original" ? "the camera size" : "this size"} can hold</b><small>${size === "original" ? "Same size as the camera always enlarges a crop" : "Real pixels are the sharpest; the AI detail enlarger can draw the rest"}</small></div>
+        <div class="cu-fits">${[["widen", "Widen them just enough to stay sharp", "Recommended: no quality lost"], ["native", "Keep their own pixels", "A smaller picture, never enlarged"], ["enlarge", "Enlarge them with AI detail", aiSec ? `Full size and sharp: the AI draws the missing detail (${say(aiSec)} in all)` : "Full size: only a little bigger, so still sharp"]]
           .map(([k, t, s]) => `<label class="cu-fit2${F.fit === k ? " on" : ""}"><input type="radio" name="fin-fit" value="${k}" ${F.fit === k ? "checked" : ""}><b>${t}</b><span>${s}</span></label>`).join("")}</div>` : ""}
 
       <div class="cu-q-h"><b>Where they go</b></div>
@@ -766,6 +769,7 @@ function cuCropOf(p, sizeKey) {
   const mine = p.crop && !Array.isArray(p.crop) ? p.crop[sizeKey] : p.crop;
   return mine || p.crops?.[CU_SHAPE[sizeKey] || "best"] || null;
 }
+const CU_AI_GROW = 1.15;  // (enlarge.MIN_GROW: smaller enlargements are plain, already clean)
 /* How many real pixels the crop has, what the size needs, and how much it would be enlarged (f > 1: softer). */
 function cuQual(p, sizeKey, box) {
   const full = p.full || p.size; if (!full || !box) return null;
@@ -778,7 +782,7 @@ function cuQualText(q, short = false) {
   const px = `${q.cw.toLocaleString()} × ${q.ch.toLocaleString()} px`;
   if (!q.t) return short ? `${px} · full detail` : `${px}: saved at its own size, full detail`;
   if (q.f <= 1.01) return short ? `${px} · sharp` : `${px}: sharp at ${q.t[0].toLocaleString()} × ${q.t[1].toLocaleString()}, nothing enlarged`;
-  return short ? `${px} · enlarged ${q.f.toFixed(1)}×` : `${px}: would be enlarged ${q.f.toFixed(1)}× to ${q.t[0].toLocaleString()} × ${q.t[1].toLocaleString()}, so softer`;
+  return short ? `${px} · enlarged ${q.f.toFixed(1)}×` : q.f < CU_AI_GROW ? `${px}: would be enlarged ${q.f.toFixed(2)}× to ${q.t[0].toLocaleString()} × ${q.t[1].toLocaleString()}, little enough to stay sharp` : `${px}: would be enlarged ${q.f.toFixed(1)}× to ${q.t[0].toLocaleString()} × ${q.t[1].toLocaleString()} by the AI detail enlarger (real pixels are sharper still)`;
 }
 /* The crop grown around its middle (same shape) until nothing is enlarged, inside the photo. */
 function cuWidened(p, sizeKey, box) {

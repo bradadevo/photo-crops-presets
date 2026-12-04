@@ -138,3 +138,25 @@ def test_an_export_says_when_the_ai_enlarger_was_used(monkeypatch):
     line = enlarge.summary(items)
     assert line.startswith("AI detail enlarger sharpened 1 file") and "DSC1.jpg" in line and "plain way" in line
     assert enlarge.summary([]) == ""
+
+
+def test_a_big_crop_is_ai_enlarged_in_bands_the_same_as_in_one_piece(monkeypatch):
+    from photo_presets import enlarge
+    import cv2
+    img = np.random.default_rng(2).random((2300, 1900, 3)).astype(np.float32)  # 4.4 MP: plain before
+    calls = []
+
+    def fake(x):
+        calls.append(x.shape[0])
+        return np.repeat(np.repeat(x, 4, 0), 4, 1)
+
+    monkeypatch.setattr(enlarge, "USE_AI", True)
+    monkeypatch.setattr(enlarge, "ai_4x", fake)
+    rep = []
+    out = enlarge.fit(img, (2850, 3450), rep)
+    assert rep[0]["ai"] and len(calls) == -(-2300 // enlarge.BAND) and max(calls) <= enlarge.TILE
+    whole = np.clip(cv2.resize(fake(img), (2850, 3450), interpolation=cv2.INTER_AREA), 0, 1)
+    plain = np.clip(cv2.resize(img, (2850, 3450), interpolation=cv2.INTER_LANCZOS4), 0, 1)
+    want = (1 - enlarge.KEEP_REAL) * whole + enlarge.KEEP_REAL * plain
+    assert np.abs(out - want).max() < 1e-4
+    assert enlarge.seconds(3000, 2000) > 30  # (a 6 MP crop: under a minute, not seconds)

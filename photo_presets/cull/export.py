@@ -61,7 +61,7 @@ def copy_files(files: list[Path], folder: Path) -> list[Path]:
 
 FITS = {"widen": "Widen those crops just enough to stay sharp",
         "native": "Keep the crop's own pixels (a smaller file, never enlarged)",
-        "enlarge": "Enlarge them with the AI detail enlarger (sharp, about 7 s each)"}
+        "enlarge": "Enlarge them with the AI detail enlarger (sharp; seconds to a minute each)"}
 
 
 def target(size_key: str, full: tuple[int, int]) -> tuple[int, int] | None:

@@ -344,8 +344,10 @@ exports just that one. The export window:
   about 4-5 s a photo): crisp hair, skin,
   numbers and kit instead of a soft blow-up, with a little of the plain
   enlargement mixed back so skin keeps its real texture; it sharpens faces
-  with the rest of the picture but never invents features. Crops over 4 megapixels, or a Mac without the model, use plain
-  enlarging. When the export is done, its note says which files the AI
+  with the rest of the picture but never invents features. Crops of any size get it: a big one is
+  drawn a band of rows at a time (32 px of overlap, so no seams) and never held whole at 4x, so a
+  6 MP crop enlarged to camera size takes about 50 s and stays under 3 GB. A Mac without the model
+  uses plain enlarging. When the export is done, its note says which files the AI
   enlarger sharpened and by how much (✦), so you can see when it was used;
   Culling's finish page says the same for its crops. Files are named with the size, e.g.
   `DSC03424_vivid-pro_ig-4x5.jpg`.
@@ -683,7 +685,8 @@ minute, and only what is on screen is drawn).
       edits, AI touch-up: one picture of each), **Check your crops** (every keeper with its crop drawn
       on it and a plain label: cropped on the action, your crop, widened to stay sharp, whole photo
       and why, no players found; click one to change it, × to leave it out), the sharpness choice when
-      a crop is zoomed in too far, the folder, and one **Make** button with its progress and an
+      a crop is zoomed in too far (widen it to stay sharp, the default; keep its own pixels; or
+      enlarge it with AI detail, with the time it takes), the folder, and one **Make** button with its progress and an
       **Open the folder** when done. Files end in the look's name (`DSC01234_natural.jpg`); two
       keepers with one file name (two camera folders) each get their own (`DSC01234-2_natural.jpg`).
       The folder box is only a name: the new folder always goes next to the event's photos.
