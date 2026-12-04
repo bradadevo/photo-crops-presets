@@ -452,15 +452,12 @@ const CU_WHERE_MORE = [
   ["original", "Same size as the camera photo", "The crop enlarged back to the photo's full size, with AI detail"],
   ["ai", "Let AI choose each crop", "Its own shape and framing per photo (rate them with AI first)"],
 ];
-const CU_LOOKS = [
-  ["A", "Natural", "Clean color and light, like a pro edit. Most people want this one"],
-  ["C", "Punchy", "A bit more color and contrast"],
-  ["B", "Softer", "Gentler contrast, and the crop a little wider"],
+const CU_LOOKS = [  // (Natural, Punchy and Softer were taken out: not good enough)
   ["O", "No edits", "Just the crop, exactly as the camera made it"],
   ["D", "AI touch-up", "Gemini suggests the light and color; about $0.001–0.002 a photo"],
 ];
 const CU_FOLDER = { instagram: "Culled - Instagram 4x5", story: "Culled - Story 9x16", youtube: "Culled - YouTube 16x9", original: "Culled - Original size", ai: "Culled - Best crop" };
-const cuFin = () => cu.fin || (cu.fin = { what: store.get("cull.finWhat", "crop"), looks: new Set(store.get("cull.looks", ["A"])),
+const cuFin = () => cu.fin || (cu.fin = { what: store.get("cull.finWhat", "crop"), looks: new Set((() => { const l = (store.get("cull.looks", ["O"]) || []).filter((k) => k === "O" || k === "D"); return l.length ? l : ["O"]; })()),
   fit: store.get("cull.fit", "widen"), out: new Set(), folder: {}, more: false });
 
 function cuCenterBox(p, sizeKey) {
@@ -554,13 +551,14 @@ function cuPaintFinish(one) {
       <div class="cu-q-h"><b>How should they look?</b><small>Pick one or more: you get one picture of each</small></div>
       <div class="cu-looks">${CU_LOOKS.map(([k, t, s]) => `<label class="cu-look${F.looks.has(k) ? " on" : ""}${k === "D" && !cu.ai ? " dis" : ""}" title="${esc(k === "D" && !cu.ai ? "Needs a Gemini key (add it to ~/.zshrc)" : s)}"><input type="checkbox" data-look="${k}" ${F.looks.has(k) ? "checked" : ""} ${k === "D" && !cu.ai ? "disabled" : ""}><b>${t}</b><span>${s}</span></label>`).join("")}</div>
 
-      <div class="cu-q-h"><b>Check your crops</b><small>Click a photo to change its crop · × to leave it out</small></div>
+      <div class="cu-q-h"><b>Check your crops</b><small>Drag a crop to move it · drag its corner or scroll on it to resize · click the photo to put it there · ${icon("zoom")} opens it big · × leaves it out</small></div>
       <div class="cu-sum">${Object.entries(counts).map(([t, [k, n]]) => `<span class="cu-lab ${k}">${n} · ${esc(t)}</span>`).join("")}</div>
       <div class="cu-crops">${plans.map(([id, pl]) => { const p = cuP(id), b = pl.box, out = F.out.has(id);
         return `<div class="cu-cc${out ? " out" : ""}" data-cc="${id}" title="${esc(p.name)}${pl.why ? ": " + esc(pl.why) : ""}">
           <div class="im"><img src="/img/cull/${cu.sel}/${id}/thumb.jpg" alt="" loading="lazy">
-            <span class="cu-cbox" style="left:${b[0] * 100}%;top:${b[1] * 100}%;width:${(b[2] - b[0]) * 100}%;height:${(b[3] - b[1]) * 100}%"></span></div>
+            <span class="cu-cbox" data-box="${id}" style="left:${b[0] * 100}%;top:${b[1] * 100}%;width:${(b[2] - b[0]) * 100}%;height:${(b[3] - b[1]) * 100}%"><i class="h" title="Drag to resize"></i></span></div>
           ${out ? `<span class="cu-lab grey">Left out</span>` : chip(pl.label)}
+          <button class="big" data-big="${id}" title="Open it big (the crop on the whole photo)">${icon("zoom")}</button>
           <button class="x" data-out="${id}" title="${out ? "Put it back in" : "Leave this one out"}">${icon(out ? "plus" : "x")}</button></div>`; }).join("")}</div>
 
       ${enlargedN ? `<div class="cu-q-h"><b>${plural(enlargedN, "crop is", "crops are")} zoomed in further than ${size === "original" ? "the camera size" : "this size"} can hold</b><small>${size === "original" ? "Same size as the camera always enlarges a crop" : "Real pixels are the sharpest; the AI detail enlarger can draw the rest"}</small></div>
@@ -597,10 +595,11 @@ function cuPaintFinish(one) {
   one.querySelectorAll("[data-look]").forEach((x) => x.onchange = () => { x.checked ? F.looks.add(x.dataset.look) : F.looks.delete(x.dataset.look); store.set("cull.looks", [...F.looks]); cuPaintFinish(one); });
   one.querySelectorAll("input[name=fin-fit]").forEach((x) => x.onchange = () => { F.fit = x.value; store.set("cull.fit", F.fit); cuPaintFinish(one); });
   one.querySelectorAll("[data-out]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); const id = +b.dataset.out; F.out.has(id) ? F.out.delete(id) : F.out.add(id); cuPaintFinish(one); });
-  one.querySelectorAll("[data-cc]").forEach((el) => el.onclick = () => {
-    cu.cur = +el.dataset.cc; cu.fromFinish = cuSizeKey(); cu.finish = false; cu.cropShow = true; store.set("cull.crop", true);
+  one.querySelectorAll("[data-big]").forEach((b) => b.onclick = (e) => {
+    e.stopPropagation(); cu.cur = +b.dataset.big; cu.fromFinish = cuSizeKey(); cu.finish = false; cu.cropShow = true; store.set("cull.crop", true);
     cuSetView("one");
   });
+  one.querySelectorAll("[data-cc]").forEach((el) => { if (!F.out.has(+el.dataset.cc)) cuInlineCrop(el, cuP(+el.dataset.cc), size); });
   $("#fin-bylabel", one)?.addEventListener("change", (e) => { F.byLabel = e.target.checked; cuPaintFinish(one); });
   $("#fin-folder", one)?.addEventListener("change", (e) => { F.folder[F.what === "copy" ? "copy" : size] = e.target.value.trim(); });
   $("#fin-go", one)?.addEventListener("click", async () => {
@@ -613,6 +612,50 @@ function cuPaintFinish(one) {
   one.querySelectorAll("[data-send]").forEach((b) => b.onclick = () => cuOut(b.dataset.send, ids));
   one.querySelectorAll("[data-open]").forEach((b) => b.onclick = () => api("/api/reveal", { path: b.dataset.open }));
   $("#fin-again", one)?.addEventListener("click", () => { sh.job = null; cuPaintFinish(one); });
+}
+/* Finish's crops, changed right on the thumbnail: drag the box to move it, its corner (or scroll on
+   it) to resize it, the same shape kept; a click elsewhere on the photo puts it there. Saved as your
+   crop for this size (undo with ⌘Z), and the label under it updates. */
+function cuInlineCrop(cell, p, sizeKey) {
+  const c = cell.querySelector(".cu-cbox"), im = cell.querySelector(".im"); if (!c || !im) return;
+  const cur = () => [parseFloat(c.style.left) / 100, parseFloat(c.style.top) / 100, (parseFloat(c.style.left) + parseFloat(c.style.width)) / 100, (parseFloat(c.style.top) + parseFloat(c.style.height)) / 100];
+  const put = (b) => { c.style.left = `${b[0] * 100}%`; c.style.top = `${b[1] * 100}%`; c.style.width = `${(b[2] - b[0]) * 100}%`; c.style.height = `${(b[3] - b[1]) * 100}%`; };
+  const inside = (b) => { const w = b[2] - b[0], h = b[3] - b[1]; const x = Math.min(Math.max(b[0], 0), 1 - w), y = Math.min(Math.max(b[1], 0), 1 - h); return [x, y, x + w, y + h]; };
+  const sized = (cx, cy, w, h) => { if (w > 1 || h > 1) { const s = 1 / Math.max(w, h); w *= s; h *= s; } return inside([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2]); };
+  const chip = cell.querySelector(".cu-lab");
+  const live = () => { const q = cuQual(p, sizeKey, cur()); if (q && chip) { chip.textContent = cuQualText(q, true); chip.className = `cu-lab ${q.f > 1.01 ? "warn" : "mine"}`; } };
+  const save = () => cuSaveCrop(p, sizeKey, cur().map((v) => +v.toFixed(4)), "Move the crop");
+  c.onclick = (e) => e.stopPropagation();
+  c.onpointerdown = (e) => {
+    e.preventDefault(); e.stopPropagation(); c.setPointerCapture(e.pointerId);
+    const r = im.getBoundingClientRect(), start = cur(), sx = e.clientX, sy = e.clientY;
+    const corner = e.target.classList.contains("h"), ratio = (start[2] - start[0]) / (start[3] - start[1]);
+    let moved = false;
+    c.onpointermove = (m) => {
+      const dx = (m.clientX - sx) / r.width, dy = (m.clientY - sy) / r.height;
+      if (Math.abs(m.clientX - sx) + Math.abs(m.clientY - sy) > 2) moved = true;
+      if (corner) {  // (the top-left corner stays put; the same shape)
+        let w = Math.max(0.08, Math.min(start[2] - start[0] + Math.max(dx, dy * ratio), 1 - start[0])), h = w / ratio;
+        if (start[1] + h > 1) { h = 1 - start[1]; w = h * ratio; }
+        put([start[0], start[1], start[0] + w, start[1] + h]);
+      } else put(inside([start[0] + dx, start[1] + dy, start[2] + dx, start[3] + dy]));
+      live();
+    };
+    c.onpointerup = () => { c.onpointermove = null; if (moved) save(); };
+  };
+  let wheelT = null;
+  c.onwheel = (e) => {
+    e.preventDefault();
+    const b = cur(), k = e.deltaY > 0 ? 1.03 : 0.97, w = (b[2] - b[0]) * k, h = (b[3] - b[1]) * k;
+    if (w < 0.08) return;
+    put(sized((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, w, h)); live();
+    clearTimeout(wheelT); wheelT = setTimeout(save, 400);
+  };
+  im.onclick = (e) => {
+    if (e.target.closest(".cu-cbox")) return;
+    const r = im.getBoundingClientRect(), b = cur();
+    put(sized((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, b[2] - b[0], b[3] - b[1])); live(); save();
+  };
 }
 function cuJobBar(j) {
   const pct = j.total ? Math.round(j.done / j.total * 100) : 0;
@@ -1192,7 +1235,7 @@ async function cuFlush() {
 }
 window.addEventListener("beforeunload", (e) => { if (cu.pending.size) { e.preventDefault(); e.returnValue = ""; } });
 function cuAfterMark() {
-  cu.gridSig = ""; cuPaintGrid(); cuPaintTimeline(); cuPaintSide(); cuPaintBar(); if (cu.view !== "grid") cuPaintMain(); cuPaintInfo();
+  cu.gridSig = ""; cuPaintGrid(); cuPaintTimeline(); cuPaintSide(); cuPaintBar(); if (cu.view !== "grid" || cu.finish) cuPaintMain(); cuPaintInfo();  // (Finish too: its labels and counts follow a crop changed on it)
 }
 function cuMark(flag) {
   const ids = cuTargets(); if (!ids.length) return;

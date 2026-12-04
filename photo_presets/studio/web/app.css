@@ -1226,12 +1226,18 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .cu-lab.mine { background: var(--accent-soft); color: var(--accent); }
 .cu-lab.warn { background: color-mix(in srgb, #f5a623 16%, transparent); color: #f5a623; }
 .cu-lab.grey { background: var(--panel-3); color: var(--muted); }
-.cu-crops { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.cu-cc { position: relative; display: flex; flex-direction: column; gap: 5px; cursor: pointer; }
+.cu-crops { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.cu-cc { position: relative; display: flex; flex-direction: column; gap: 5px; }
+.cu-cc .im { cursor: crosshair; touch-action: none; }
 .cu-cc .im { position: relative; border-radius: 8px; overflow: hidden; background: var(--panel-3); line-height: 0; }
 .cu-cc img { width: 100%; display: block; }
-.cu-cc .cu-cbox { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 999px rgba(8, 10, 14, .62); background: transparent; pointer-events: none; }
+.cu-cc .cu-cbox { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 999px rgba(8, 10, 14, .62); background: transparent; cursor: move; touch-action: none; }
 .cu-cc:hover .cu-cbox { border-color: var(--accent); }
+.cu-cc .cu-cbox .h { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; border-radius: 3px; background: #fff; border: 2px solid var(--accent); cursor: nwse-resize; opacity: 0; }
+.cu-cc:hover .cu-cbox .h { opacity: 1; }
+.cu-cc.out .cu-cbox { pointer-events: none; } .cu-cc.out .im { cursor: default; }
+.cu-cc .big { position: absolute; right: 30px; top: 4px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(10,12,16,.8); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; }
+.cu-cc:hover .big { opacity: 1; } .cu-cc .big svg { width: 12px; height: 12px; }
 .cu-cc .x { position: absolute; right: 4px; top: 4px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(10,12,16,.8); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; }
 .cu-cc:hover .x, .cu-cc.out .x { opacity: 1; } .cu-cc .x svg { width: 12px; height: 12px; }
 .cu-cc.out .im { opacity: .35; }

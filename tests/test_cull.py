@@ -320,3 +320,50 @@ def test_export_never_writes_one_keeper_over_another_with_the_same_name(tmp_path
     # a folder name is only a name: never a path somewhere else
     out = c.post(f"/api/cull/shoots/{sid}/export", json={"what": "copy", "ids": ids[:1], "folder": "../../elsewhere"}).json()
     assert Path(out["folder"]).parent == cams[0]
+
+
+def test_finish_makes_only_the_crop_or_the_ai_touch_up_and_follows_a_moved_ai_crop(tmp_path, monkeypatch):
+    """Natural, Punchy and Softer are gone (an old ask for them makes just the crop), and a crop you moved
+    on the Finish page is used even where the AI chose one."""
+    from fastapi.testclient import TestClient
+    import time
+    import photo_presets.studio.cull as cu
+    from photo_presets.studio import server
+    monkeypatch.setattr(cu, "HOME", tmp_path)
+    monkeypatch.setattr(cu, "STATE_FILE", tmp_path / "cull.json")
+    monkeypatch.setattr(cu, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(cu, "TEST_OUT", None)
+    d = tmp_path / "Event"; d.mkdir()
+    a = np.zeros((400, 600, 3), np.uint8); a[:, :300] = (220, 30, 30); a[:, 300:] = (30, 30, 220)  # red left, blue right
+    Image.fromarray(a).save(d / "DSC00001.jpg")
+    monkeypatch.setattr(cu.measure, "measure", lambda path, cache: m())
+    monkeypatch.setattr(cu, "C", cu.Cull())
+    c = TestClient(server.app)
+    sid = c.post("/api/cull/shoots", json={"folders": [str(d)]}).json()["id"]
+    for _ in range(100):
+        r = c.get(f"/api/cull/shoots/{sid}/photos").json()
+        if r["shoot"]["pass1"]:
+            break
+        time.sleep(0.05)
+    pid = r["photos"][0]["id"]
+    cu.C.ai[str(d / "DSC00001.jpg")] = {"crop": [0.05, 0.1, 0.4, 0.9], "shape": "4:5"}  # the AI's crop: on red
+
+    def export(body, name):
+        out = c.post(f"/api/cull/shoots/{sid}/export", json={"what": "edit", "ids": [pid], "folder": name, **body}).json()
+        for _ in range(200):
+            j = c.get("/api/cull/state").json()["shoots"][0]["job"]
+            if j["state"] != "now":
+                break
+            time.sleep(0.05)
+        assert j["state"] == "done", j
+        return sorted(Path(out["folder"]).iterdir())
+
+    made = export({"versions": "ABC", "size": "ai"}, "Old ask")
+    assert [f.name for f in made] == ["DSC00001_crop-only.jpg"]
+    px = np.asarray(Image.open(made[0]).convert("RGB")).mean(axis=(0, 1))
+    assert px[0] > px[2]  # the AI's crop: red
+    mine = [0.6, 0.1, 0.95, 0.9]  # moved onto blue on the Finish page
+    c.post(f"/api/cull/shoots/{sid}/mark", json={"items": [{"id": pid, "crop": {"ai": mine}}]})
+    made = export({"versions": "O", "size": "ai", "crops": {str(pid): mine}}, "Moved")
+    px = np.asarray(Image.open(made[0]).convert("RGB")).mean(axis=(0, 1))
+    assert px[2] > px[0] + 100  # yours: blue

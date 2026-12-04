@@ -681,14 +681,15 @@ minute, and only what is on screen is drawn).
    2. **What to do with the keepers**: **Crop them for posting**, **Copy them as they are** (a Picks
       folder) or **Use them in VS Digital Pro** (Looks, Reel). For cropping, on the same page: where
       they'll be posted (Instagram post 4:5, Story or Reel 9:16, YouTube 16:9; more choices: same size
-      as the camera photo, or AI choosing each crop), how they should look (Natural, Punchy, Softer, No
-      edits, AI touch-up: one picture of each), **Check your crops** (every keeper with its crop drawn
+      as the camera photo, or AI choosing each crop), how they should look (**No edits**: just the crop; **AI
+      touch-up**: Gemini's light and color; one picture of each), **Check your crops** (every keeper with its crop drawn
       on it and a plain label: cropped on the action, your crop, widened to stay sharp, whole photo
-      and why, no players found; click one to change it, × to leave it out), the sharpness choice when
+      and why, no players found; change any crop right there: drag it to move it, drag its corner or scroll
+      on it to resize it, click the photo to put it there; the magnifier opens it big, × leaves it out), the sharpness choice when
       a crop is zoomed in too far (widen it to stay sharp, the default; keep its own pixels; or
       enlarge it with AI detail, with the time it takes), the folder, and one **Make** button with its progress and an
-      **Open the folder** when done. Files end in the look's name (`DSC01234_natural.jpg`); two
-      keepers with one file name (two camera folders) each get their own (`DSC01234-2_natural.jpg`).
+      **Open the folder** when done. Files end in the look's name (`DSC01234_crop-only.jpg`); two
+      keepers with one file name (two camera folders) each get their own (`DSC01234-2_crop-only.jpg`).
       The folder box is only a name: the new folder always goes next to the event's photos.
 
 You can also move a crop from the big photo (`R` shows it: drag to move it, scroll to resize; its
