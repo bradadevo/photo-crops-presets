@@ -354,18 +354,37 @@ def _look_dir(sid: int) -> Path:
     return LOOKS / str(sid)
 
 
+def _keep_exact(im: Image.Image, path: Path) -> None:
+    """A picture the sliders are worked out from, kept exactly (lossless WebP: about 2 MB at 1600 px, 0.2 s).
+    Kept as JPEG they came back with JPEG's grain, and Sharpen, Texture and Clarity made it plain after
+    every restart (found 2026-12-07: the players grainier than before the restart, in every edit after it)."""
+    im.convert("RGB").save(path, "WEBP", lossless=True, method=0)
+
+
+def _kept_picture(d: Path, name: str) -> Path | None:
+    """A kept picture: the exact copy, or a JPEG from before they were kept exactly."""
+    return next((p for p in (d / f"{name}.webp", d / f"{name}.jpg") if p.exists()), None)
+
+
 def save_look(s: Slot) -> None:
-    """The look's pictures (when they changed) and what it is."""
+    """The look's pictures (when they changed) and what it is. The ones the sliders start from (the photo,
+    and the look before the sliders) are kept exactly; the picture as it shows (only shown) as a JPEG."""
     r = s.result
     d = _look_dir(s.id)
     d.mkdir(parents=True, exist_ok=True)
-    if not (d / "before.jpg").exists():
-        r.before.convert("RGB").save(d / "before.jpg", quality=94)
-    r.after.convert("RGB").save(d / "after.jpg", quality=94)
-    if r.look is not None and r.look is not r.after:
-        r.look.convert("RGB").save(d / "look.jpg", quality=94)
-    else:
-        (d / "look.jpg").unlink(missing_ok=True)
+    if not (d / "before.webp").exists():
+        _keep_exact(r.before, d / "before.webp")
+        (d / "before.jpg").unlink(missing_ok=True)
+    has_look = r.look is not None and r.look is not r.after
+    if has_look:
+        _keep_exact(r.look, d / "look.webp")
+        r.after.convert("RGB").save(d / "after.jpg", quality=94)
+        (d / "after.webp").unlink(missing_ok=True)
+    else:  # (no look apart from it: the sliders start from this one)
+        _keep_exact(r.after, d / "after.webp")
+        (d / "after.jpg").unlink(missing_ok=True)
+    for name in (("look.jpg",) if has_look else ("look.jpg", "look.webp")):
+        (d / name).unlink(missing_ok=True)
     (d / "meta.json").write_text(json.dumps({
         "id": s.id, "photo": str(r.source), "look": s.look, "crop": r.crop, "recipe": r.recipe, "seed": r.seed,
         "frame": r.frame, "edits": r.edits, "notes": r.notes, "kept": s.kept, "rating": s.rating}, indent=1))
@@ -376,10 +395,11 @@ def restore_looks() -> list[tuple[dict, Result]]:
     for d in sorted(LOOKS.glob("*/meta.json"), key=lambda p: int(p.parent.name) if p.parent.name.isdigit() else 0):
         try:
             meta = json.loads(d.read_text())
-            before = Image.open(d.parent / "before.jpg").convert("RGB")
-            after = Image.open(d.parent / "after.jpg").convert("RGB")
-            look = Image.open(d.parent / "look.jpg").convert("RGB") if (d.parent / "look.jpg").exists() else None
-        except (OSError, ValueError):
+            before = Image.open(_kept_picture(d.parent, "before")).convert("RGB")
+            after = Image.open(_kept_picture(d.parent, "after")).convert("RGB")
+            lp = _kept_picture(d.parent, "look")
+            look = Image.open(lp).convert("RGB") if lp else None
+        except (OSError, ValueError, TypeError, AttributeError):
             continue
         frame = tuple(meta["frame"]) if meta.get("frame") else None
         out.append((meta, Result(Path(meta["photo"]), meta.get("crop", "none"), meta["recipe"], int(meta.get("seed", 0)),

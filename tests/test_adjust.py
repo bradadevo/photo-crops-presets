@@ -201,3 +201,22 @@ def test_fixes_stay_with_the_photo(monkeypatch, tmp_path):
         eng.prepared(Path(f"other{i}.jpg"), "none")
     p = eng.prepared(Path("a.jpg"), "none")  # prepared again: its fixes come back
     assert p.fixes == [scene.Fix(0.5, 0.5)] and p.ensure_matte().min() > 0.9
+
+
+def test_slider_notes_never_pile_up():
+    """Each slider move works the picture out again: its notes replace the last ones (they piled up: the same
+    "no player cut-out" note once per move). The look's own notes stay."""
+    import numpy as np
+    from PIL import Image
+    from photo_presets import engine
+    img = Image.fromarray(np.full((64, 64, 3), 120, np.uint8))
+    r = engine.Result(Path("x.jpg"), "none", {}, 0, img, img, ["no player cut-out here, so player/background steps covered the whole photo"])
+    e = engine.Engine.__new__(engine.Engine)
+    e.cutout = lambda r: None
+    e.faces = lambda r: []
+    for v in (0.2, 0.4, 0.6):
+        r = e.adjust(r, {**pipeline.ADJUST, "bg_blur": v, "face_light": v, "curve_player_rgb": "0,0;128,160;255,255"})
+    assert sorted(r.notes) == sorted(["no player cut-out here, so player/background steps covered the whole photo",
+                                      "no player cut-out here, so the player and background settings were skipped",
+                                      "no faces found here, so Face light was skipped",
+                                      "no player cut-out here, so the players' and background's curves were skipped"])

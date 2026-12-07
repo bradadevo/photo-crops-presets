@@ -1977,9 +1977,11 @@ function init() {
   };
   st.crop = store.get("crop", "none");
   loadLooks().then(refresh).then(() => prepSync());
-  document.addEventListener("DOMContentLoaded", () => loadKit());
+  loadKit();
 }
-init();
+/* Started once every script is in (find.js, edit.js…): started earlier, the server's first answer could arrive
+   while Safari was still loading the later scripts ("Can't find variable: renderPlayerPanel", found 2026-12-07) */
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 
 /* Elastic side panels: drag the edge between a panel and the photo to widen or narrow it (the photo
    fits itself to the space left); the widths are remembered. Double-click an edge: back to normal. */

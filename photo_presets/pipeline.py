@@ -205,6 +205,13 @@ def fill_light(before: np.ndarray, alpha: np.ndarray | None) -> float:
     return float(np.clip(np.log2(FILL_RATIO * b / max(p, 0.02)), 0.0, FILL_MAX))
 
 
+# What the sliders say about a picture (finish() adds them): made again each time the sliders move, so the old
+# ones are taken out first (they piled up: the same note 12 times after 12 slider moves, found 2026-12-07)
+FINISH_NOTES = ("fill light on the player", "no player cut-out here, so the player/background brightness",
+                "no player cut-out here, so the player and background settings", "no faces found here, so Face light",
+                "no player cut-out here, so the players' and background's curves")
+
+
 def finish(before: np.ndarray, look: np.ndarray, recipe: dict, alpha: np.ndarray | None,
            faces: list | None = None) -> tuple[np.ndarray, list[str]]:
     """The look with the recipe's quick adjustments applied (floats 0-1). faces: (x, y, radius) shares

@@ -1140,6 +1140,15 @@ whole tab at 1440 × 900 and 1280 × 800 and writes its timings. The findings an
 (fixed copies, dropped files and reports never written over, one verdict, both window sizes);
 its findings are in [ASSESSOR_AUDIT.md](ASSESSOR_AUDIT.md).
 
+The Advanced settings have two, on photo copies named by scenario (`1-day-player.jpg`, `5-night-iso12800.jpg`,
+`7a-raw-day.arw`, `8a-phone.heic`, `8b-no-player.jpg`…): `tests/ui/advanced_check.py <out folder> <copies…>`
+sends every setting alone through the app and measures the picture where it should change and where it
+shouldn't (the player and the background from the app's own cut-out), then the exported full-size file against
+the preview, a restart and Use on all (about 30 minutes for ten photos); `BROWSER=webkit|chrome
+tests/ui/advanced_click.py <out folder> <copy>` moves every slider with the keys, picks the kit color on the
+picture, noise Auto and Classic, the counts, a reload and Reset all. Last run 2026-12-07: ten photos (camera
+JPEG, RAW, phone HEIC, ISO 12800 night, a fence, a team photo, no player), every setting doing its job.
+
 ```text
 photo_crops/          photo-crops (see its README): pose and outline models (YOLO), crops
 photo_presets/

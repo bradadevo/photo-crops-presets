@@ -683,7 +683,7 @@ class Engine:
         before = pipeline.matched(pipeline.to_array(r.before), recipe)
         faces = self.faces(r) if pipeline.adjustments(recipe)["face_light"] else None
         done, notes = pipeline.finish(before, pipeline.to_array(look), recipe, alpha, faces)
-        kept = [n for n in r.notes if not n.startswith(("fill light", "no player cut-out here, so the player/"))]
+        kept = [n for n in r.notes if not n.startswith(pipeline.FINISH_NOTES)]
         return dataclasses.replace(r, recipe=recipe, after=pipeline.to_image(done), notes=kept + notes, look=look)
 
     # Fixing the cut-out ------------------------------------------------------------
