@@ -126,10 +126,10 @@ const PregameRules = (() => {
   // What the lens was made for (optional: unanswered, it matches the body). An APS-C lens on a full-frame body only
   // lights the middle of the sensor: the body switches to APS-C crop, and everything is worked out as APS-C.
   const LENSES = { ff: { label: "Full-frame lenses", sub: "Cover the whole sensor" }, apsc: { label: "APS-C lenses", sub: "Smaller and lighter: a smaller image circle" } };
-  // Video format (optional: unanswered, Pregame picks 4K and 60p, or 120p for advanced outdoor sports)
+  // Video format (optional: unanswered, Pregame picks 4K and 60p: 120p is usually overkill for a highlight reel)
   const RES = { "4k": { label: "4K", sub: "Room to crop and reframe a 1080 edit" }, "1080": { label: "1080p (HD)", sub: "Smaller files, often full width at 120p" } };
   const FPS = { 24: { label: "24p", sub: "The film look" }, 30: { label: "30p", sub: "Standard for social and broadcast" },
-    60: { label: "60p", sub: "Smooth play, 2x slow motion" }, 120: { label: "120p", sub: "Slow motion, 4–5x" } };
+    60: { label: "60p", sub: "Smooth play, 2x slow motion" }, 120: { label: "120p", sub: "4–5x slow motion: usually overkill" } };
   const LEVELS = { beginner: { label: "Beginner", sub: "Auto ISO safety nets, fewer things to set" },
     advanced: { label: "Advanced", sub: "Full manual, recall banks, picture profiles" } };
 
@@ -388,7 +388,7 @@ const PregameRules = (() => {
 
   function video(i, L) {
     const ff = i.sensor === "ff", adv = i.level === "advanced";
-    const fps = i.fps || (adv && i.sport !== "basketball" ? 120 : 60), res = i.res || "4k";
+    const fps = i.fps || 60, res = i.res || "4k";   // (60p for everyone: 120p is usually overkill, said in its why)
     const slow = fps === 120, chosen = !!i.fps;
     const t = fps === 24 ? 1 / 50 : 1 / (fps * 2);
     const flicker = L.where !== "sun" || i.time === "6pm";
@@ -446,8 +446,8 @@ const PregameRules = (() => {
       if (!doStills) big.push({ k: "Frame rate", v: V.fmt }, { k: "Shutter", v: V.flicker && L.where !== "sun" ? shV(V.tFlicker) : shV(V.t) }, { k: "Aperture", v: fn(V.n) });
       big.push({ k: "ND", v: V.nd >= 0.7 ? `${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : "None" });
       const fpsWhy = {
-        120: `120p plays back at a quarter speed in a 30p edit (5x in 24p): slow-motion goals and finishes.${V.res === "4k" ? " Many hybrid bodies crop the frame (about 1.5x) and soften the picture at 4K 120p: check yours in the backyard, and drop to 4K 60p or 1080p 120p if it does." : " At 1080p most bodies record 120p from the full sensor width, so there's no crop."}`,
-        60: "60p is smooth for fast play and still gives 2x slow motion in a 30p reel (2.5x in 24p).",
+        120: `120p plays back at a quarter speed in a 30p edit (5x in 24p). It's usually overkill for a highlight reel: 60p already gives clean 2x slow motion (what VS Splash's Game Reel uses), and 120p needs a stop more light (1/240 in daylight), fills cards about 40% faster, and is more to sort through. Keep it for a few planned slow-motion shots.${V.res === "4k" ? " Many hybrid bodies crop the frame (about 1.5x) and soften the picture at 4K 120p: check yours in the backyard, and drop to 4K 60p or 1080p 120p if it does." : " At 1080p most bodies record 120p from the full sensor width, so there's no crop."}`,
+        60: "60p is smooth for fast play and still gives 2x slow motion in a 30p reel (2.5x in 24p): the sweet spot for highlight reels. 120p is usually overkill: a stop less light, bigger files, and on many bodies a cropped, softer picture at 4K, for slow motion most reels never use.",
         30: `30p is the standard for social and broadcast, but it has no slow motion, and fast ${SPORTS[i.sport].label.toLowerCase()} play looks a little juddery on pans. Fine for interviews, the sideline and the crowd; consider 60p for the action.`,
         24: `24p is the film look: beautiful for walk-ups, warmups and the crowd, but fast ${SPORTS[i.sport].label.toLowerCase()} play judders on pans and there's no slow motion. Consider 60p for the action and conform it to 24p in the edit.` }[V.fps];
       const resWhy = V.res === "4k" ? " 4K leaves room to crop up to 2x into a 1080 edit, or reframe for vertical." : " 1080p files are about a third the size of 4K and easier to edit, but there's no room to crop in.";
@@ -544,7 +544,7 @@ const PregameRules = (() => {
         ties: "In M with Auto ISO, compensation nudges the ISO. In full manual (fixed ISO) it does nothing: change the ISO yourself." }),
       "Frame rate": () => V.fps === 120
         ? { not: "Not 60p: only 2x slow motion in a 30p edit.", ties: "The frame rate sets the shutter: 120p wants 1/240 in daylight, a stop less light than 60p (under lights it stays at 1/120 to avoid bands)." }
-        : V.fps === 60 ? { not: "Not 120p: on many bodies it crops and softens the picture at 4K, and 1/240 costs a stop of light.", ties: "The frame rate sets the shutter: 60p wants 1/120." }
+        : V.fps === 60 ? { not: "Not 120p: usually overkill. On many bodies it crops and softens the picture at 4K, 1/240 costs a stop of light, and the files are bigger, for slow motion a reel rarely needs.", ties: "The frame rate sets the shutter: 60p wants 1/120." }
         : { not: "Not 60p: smoother on fast play and gives slow motion, at twice the file size.", ties: `The frame rate sets the shutter: ${V.fps}p wants ${shV(V.t)}, a stop more light than 60p, so the ND works harder in the sun.` },
       "Shutter (180° rule)": () => ({ not: "Not a stills speed (1/1000 and up): each frame is sharp, but motion plays back choppy, like a flip book.",
         ties: "The frame rate locks the shutter, so the aperture, the ND and the ISO do all of the exposure in video." }),

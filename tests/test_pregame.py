@@ -47,6 +47,8 @@ const rigs = { gimStab: gim.tiers[0].items.find((x) => x.label === "Stabilizatio
   cropIso: R.build({ sensor: "ff", lens: "apsc", time: "night" }).numbers.stills.comfy, ffIso: R.build({ sensor: "ff", time: "night" }).numbers.stills.comfy,
   nightLights: R.build({ time: "night", sky: "lights" }).lights?.grades.filter((g) => g.now).length === 1,
   dayLights: R.build({ time: "noon", sky: "clear" }).lights,
+  pick60: ["soccer", "baseball", "track", "basketball"].every((sport) => R.build({ mode: "video", level: "advanced", sport, time: "noon", sky: "clear" }).big[0].v === "4K 60p"),
+  overkill: /overkill/.test(JSON.stringify(R.build({ mode: "video", fps: 120 }))) && /overkill/.test(JSON.stringify(R.build({ mode: "video" }))),
   no240: !/1\/240s/.test(JSON.stringify(R.build({ mode: "video", level: "advanced", time: "night", sky: "lights", sport: "soccer" }))),
   fixes: R.build({ mode: "hybrid", time: "night", sky: "lights", filter: "uv" }).fixes.length,
   formats: ["4k", "1080"].flatMap((res) => [24, 30, 60, 120].map((fps) => R.build({ mode: "video", res, fps, time: "night", sky: "lights" }))).every((bp) => /^1\/(60|120)s$/.test(bp.big[1].v) && !/NaN|undefined|1\/125s|1\/240s/.test(JSON.stringify(bp) + R.markdown(bp))),
@@ -95,7 +97,7 @@ def test_engine_every_combination(tmp_path):
     assert out["gimStab"].startswith("In-body: Off") and out["gimMode"] and out["gimWarn"]  # a gimbal: its own settings and warnings
     assert out["stillRig"] is False and out["badRig"] is None and out["noRig"]  # optional: unanswered is handheld, and says so
     assert out["cropIso"] < out["ffIso"] and out["cropWarn"]
-    assert out["nightLights"] and out["dayLights"] is None and out["no240"] and out["fixes"] >= 8 and out["formats"] and out["field"]  # an APS-C lens on full frame: crop mode, APS-C limits
+    assert out["nightLights"] and out["dayLights"] is None and out["no240"] and out["pick60"] and out["overkill"] and out["fixes"] >= 8 and out["formats"] and out["field"]  # an APS-C lens on full frame: crop mode, APS-C limits
     assert out["stillRig"] is False  # stills ignore the support; unknown answers fall back
     assert out["oldSingle"] == ["stands"] and out["mixed"] == ["stands"]  # a saved single answer still reads; strays and repeats go
     assert out["contactT"] < out["basesT"]  # the fastest shot picked sets the shutter

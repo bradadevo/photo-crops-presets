@@ -522,7 +522,8 @@ standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,
 - For video and hybrid, the first question optionally asks the **video format**: 4K or 1080p, and 24, 30, 60 or 120p.
   It sets the shutter (exact, as the variable shutter takes it: 1/120, never rounded to 1/125), the flicker-safe
   shutter under lights (1/60 at 24 and 30p, 1/120 at 60 and 120p), the ND, the card speed and the storage. Skipped,
-  Pregame picks (4K 60p, or 4K 120p for advanced outdoor sports).
+  Pregame picks 4K 60p (2x slow motion, the sweet spot for highlight reels); 120p is offered, and its why says it's
+  usually overkill (a stop less light, bigger files, a cropped and softer picture at 4K on many bodies).
 - **Where to stand** (soccer, a pilot): a to-scale aerial view of the field with six spots (end line, corner
   flag, sideline at the attacking box, halfway, the other end line, the stands). From each, a soft triangle to
   the action it's for (the area you follow the play through) with a bright one inside it: what your lens frames

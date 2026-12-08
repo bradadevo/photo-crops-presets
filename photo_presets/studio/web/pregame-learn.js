@@ -88,7 +88,7 @@ const PregameLearn = (() => {
       picture: "Old film cameras had a half-circle (180°) shutter spinning once per frame: half the time open, half closed.",
       yours: (bp) => vd(bp) ? `${vd(bp).fps}p → ${R.shV(vd(bp).t)}.` : "", tryIt: "" },
     { id: "fps", match: /\b(60|120|24|30)p\b|\bframe rate\b/i, title: "Frame rate",
-      what: "Frames recorded each second. 60p is smooth; 120p played back at 30p is 4x slow motion. Higher rates need faster shutters (the 180° rule), so they need more light.",
+      what: "Frames recorded each second. 60p is smooth, with 2x slow motion: the sweet spot for highlight reels. 120p played back at 30p is 4x slow motion, usually overkill. Higher rates need faster shutters (the 180° rule), so they need more light.",
       picture: "A flip book with more pages per second.", yours: (bp) => vd(bp) ? `You're at ${vd(bp).fps}p.` : "", tryIt: "" },
     { id: "log", match: /\blog( profile)?\b/i, title: "Log profile",
       what: "A flat, gray-looking recording that keeps far more range from the darkest shade to the brightest shirt, for color grading later. It needs a higher base ISO and generous exposure, or the shadows get noisy.",
