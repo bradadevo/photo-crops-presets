@@ -11,7 +11,7 @@ import pytest
 WEB = Path(__file__).resolve().parents[1] / "photo_presets" / "studio" / "web"
 
 SCRIPT = r"""
-global.PregameRules = require(process.argv[2]); const R = PregameRules, L = require(process.argv[3]);
+global.PregameRules = require(process.argv[2]); const R = PregameRules, L = require(process.argv[3]); global.PregameField = require(process.argv[3].replace("pregame-learn.js", "pregame-field.js")); const F = PregameField;
 let n = 0, bad = [];
 for (const mode of Object.keys(R.MODES)) for (const sport of Object.keys(R.SPORTS)) for (const sensor of ["ff", "apsc"])
 for (const aperture of [2.8, 4, 5.6]) for (const focal of [70, 200, 400, 600]) for (const framing of ["single", "group"])
@@ -50,6 +50,12 @@ const rigs = { gimStab: gim.tiers[0].items.find((x) => x.label === "Stabilizatio
   no240: !/1\/240s/.test(JSON.stringify(R.build({ mode: "video", level: "advanced", time: "night", sky: "lights", sport: "soccer" }))),
   fixes: R.build({ mode: "hybrid", time: "night", sky: "lights", filter: "uv" }).fixes.length,
   formats: ["4k", "1080"].flatMap((res) => [24, 30, 60, 120].map((fps) => R.build({ mode: "video", res, fps, time: "night", sky: "lights" }))).every((bp) => /^1\/(60|120)s$/.test(bp.big[1].v) && !/NaN|undefined|1\/125s|1\/240s/.test(JSON.stringify(bp) + R.markdown(bp))),
+  field: (() => { let ok = true; for (const sensor of ["ff", "apsc"]) for (const focal of [70, 200, 400, 600]) for (const spot of [null, ["goal"], ["stands"], ["sideline", "goal"]]) for (const goal of [null, ["shots"], ["team"], ["faces", "team"]]) {
+    const a = { sport: "soccer", sensor, focal, mode: "stills" }; if (spot) a.spot = spot; if (goal) a.goal = goal;
+    const bp = R.build(a), P = F.plan(bp);
+    if (!P || P.spots.length !== 6 || !P.spots[0].yours || /NaN|undefined|Infinity/.test(F.svg(P, P.best) + F.lines(P).join("") + R.markdown(bp) + R.cheatSheet(bp))) ok = false;
+    if (P.spots.some((x) => x.f < 20 || x.f > focal)) ok = false;  // never zoomed beyond the lens you have
+  } return ok && F.plan(R.build({ sport: "basketball" })) === null && F.plan(R.build({ sport: "soccer", spot: ["goal"], goal: ["shots"] })).best === "endline"; })(),
   cropWarn: R.build({ sensor: "ff", lens: "apsc" }).tiers[2].items.some((x) => x.title === "An APS-C lens on a full-frame body") };
 for (const sensor of ["ff", "apsc"]) for (const lens of [null, "ff", "apsc"]) for (const mode of Object.keys(R.MODES)) for (const sport of Object.keys(R.SPORTS))
 for (const focal of [70, 200, 400, 600]) for (const time of Object.keys(R.TIMES)) {
@@ -89,7 +95,7 @@ def test_engine_every_combination(tmp_path):
     assert out["gimStab"].startswith("In-body: Off") and out["gimMode"] and out["gimWarn"]  # a gimbal: its own settings and warnings
     assert out["stillRig"] is False and out["badRig"] is None and out["noRig"]  # optional: unanswered is handheld, and says so
     assert out["cropIso"] < out["ffIso"] and out["cropWarn"]
-    assert out["nightLights"] and out["dayLights"] is None and out["no240"] and out["fixes"] >= 8 and out["formats"]  # an APS-C lens on full frame: crop mode, APS-C limits
+    assert out["nightLights"] and out["dayLights"] is None and out["no240"] and out["fixes"] >= 8 and out["formats"] and out["field"]  # an APS-C lens on full frame: crop mode, APS-C limits
     assert out["stillRig"] is False  # stills ignore the support; unknown answers fall back
     assert out["oldSingle"] == ["stands"] and out["mixed"] == ["stands"]  # a saved single answer still reads; strays and repeats go
     assert out["contactT"] < out["basesT"]  # the fastest shot picked sets the shutter

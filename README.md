@@ -523,6 +523,12 @@ standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,
   It sets the shutter (exact, as the variable shutter takes it: 1/120, never rounded to 1/125), the flicker-safe
   shutter under lights (1/60 at 24 and 30p, 1/120 at 60 and 120p), the ND, the card speed and the storage. Skipped,
   Pregame picks (4K 60p, or 4K 120p for advanced outdoor sports).
+- **Where to stand** (soccer, a pilot): a to-scale aerial view of the field with six spots (end line, corner
+  flag, sideline at the attacking box, halfway, the other end line, the stands). From each, a soft triangle to
+  the action it's for (the area you follow the play through) with a bright one inside it: what your lens frames
+  there, from your sensor and focal length, zoomed to fit one player. Spots are ranked against your game answers
+  (where you can stand, what you're after); tap one for what you get, your lens numbers, up close and a tip.
+  On the phone cheat sheet and in Markdown too (pregame-field.js).
 - **Read the lights** (night, dusk and indoor games): a 30-second check at the field. One Auto ISO reading at a
   set shutter and aperture grades the lights (bright, good, typical, dim, poor), with what to change for each;
   then how even they are, whether they flicker, and what color. **If your photos look like this**: what you see

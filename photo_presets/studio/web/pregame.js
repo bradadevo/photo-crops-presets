@@ -238,10 +238,22 @@ function renderPgBlueprint(main) {
     ${x.not || x.ties ? `<div class="pg-teach">${x.not ? `<div class="no"><b>Why not</b><span>${pgLinked(notTxt(x.not))}</span></div>` : ""}${x.ties ? `<div class="ties"><b>Works with</b><span>${pgLinked(x.ties)}</span></div>` : ""}</div>` : ""}</div></details>`;
   const alert = (x) => `<details class="pg-alert is-${x.level}"${open || (x.level === "critical" ? " open" : "")}><summary><span class="lv">${PG_LEVEL[x.level]}</span><b>${esc(x.title)}</b><i class="pg-chev" data-i="chev"></i></summary><div class="pg-body"><p>${pgLinked(x.text)}</p></div></details>`;
   const head = (n, title, line, badge, cls = "") => `<header class="pg-th"><span class="n ${cls}">${n}</span><div><h2>${esc(title)}</h2><p>${esc(line)}</p></div>${badge ? `<em>${esc(badge)}</em>` : ""}</header>`;
-  const tiers = bp.tiers.map((t) => `<section class="pg-tier t${t.id}">${head(t.id, t.title, PG_TIER_LINE[t.id] || "", t.badge)}
+  const tierHtml = bp.tiers.map((t) => `<section class="pg-tier t${t.id}">${head(t.id, t.title, PG_TIER_LINE[t.id] || "", t.badge)}
     ${t.items ? `<div class="${t.items[0]?.level ? "pg-alerts" : "pg-sets"}">${t.items.map((x) => x.level ? alert(x) : card(x)).join("")}</div>` : ""}
     ${t.checklist ? `<div class="pg-checks">${t.checklist.map((g) => `<div class="pg-cl"><h3>${esc(g.title)}</h3><ul class="pg-check">${g.items.map((c) => `<li><label><input type="checkbox" data-c="${c.id}" ${pg.checked[c.id] ? "checked" : ""}><span>${pgLinked(c.text)}</span></label></li>`).join("")}</ul></div>`).join("")}</div>` : ""}
-  </section>`).join("");
+  </section>`);
+  const field = typeof PregameField !== "undefined" ? PregameField.plan(bp) : null;
+  if (field) {
+    const sel = field.spots.some((x) => x.id === pg.spotSel) ? pg.spotSel : field.best;
+    const at = bp.tiers.findIndex((t) => t.id === 2);
+    tierHtml.splice(at + 1, 0, `<section class="pg-tier pg-field">${head("⌖", "Where to stand", `From each spot, a triangle to the action it's for: the soft one is the area you follow the play through, the bright one inside it what your ${field.long}mm lens frames there.${field.mine ? " Your spots are bright; the others are worth it if you can move." : ""}`, "Aerial view", "pin")}
+      <div class="pf-wrap"><div class="pf-main"><div class="pf-field" id="pf-field">${PregameField.svg(field, sel)}</div>
+        <div class="pf-legend"><span><i class="lg-dot"></i>Where you stand</span><span><i class="lg-area"></i>The area you follow the play through</span><span><i class="lg-lens"></i>What your lens frames at a time (zoomed to fit one player)</span></div>
+        <p class="pf-note">Hover or tap a spot. Teams change ends at half time: spot 5 becomes the attacking end. Pick the side of the field that puts the sun behind you.</p></div>
+        <div class="pf-side"><div class="pf-list">${field.spots.map((x) => `<button class="pf-item${x.id === sel ? " on" : ""}${x.yours ? "" : " dim"}" data-spot="${x.id}" style="--c:${x.color}"><span class="pf-dot">${x.n}</span><span><b>${esc(x.name)}</b><small>${esc(x.action)}</small></span><em class="pf-rank r-${x.rank.split(" ")[0].toLowerCase()}">${esc(x.rank)}</em></button>`).join("")}</div>
+          <div id="pf-det">${PregameField.detail(field, field.spots.find((x) => x.id === sel), esc)}</div></div></div></section>`);
+  }
+  const tiers = tierHtml.join("");
   main.innerHTML = `<div class="pg-bp">
     <header class="pg-head">
       <div class="pg-title"><input id="pg-name" value="${esc(pg.name || bp.name)}" spellcheck="false" aria-label="Playbook name" title="Rename it: suggested as Sport_Mode_Time_Weather_Date">
@@ -280,6 +292,18 @@ function renderPgBlueprint(main) {
     <p class="faint pg-after">After the game, drop your best and your worst frames on <button class="pg-link" id="pg-eval">Evaluate</button>: it measures who was sharp, why not, and what to change, the other half of this loop.</p>
   </div>`;
   paintIcons(main);
+  const pickSpot = (id, keep) => {
+    const field = PregameField.plan(PGR.build(pg.answers)); if (!field) return;
+    if (keep) pg.spotSel = id;
+    const sel = id || pg.spotSel || field.best;
+    $("#pf-field").innerHTML = PregameField.svg(field, sel);
+    $("#pf-det").innerHTML = PregameField.detail(field, field.spots.find((x) => x.id === sel), esc);
+    main.querySelectorAll(".pf-item").forEach((b) => b.classList.toggle("on", b.dataset.spot === sel));
+  };
+  main.querySelector(".pf-wrap")?.addEventListener("click", (e) => { const t = e.target.closest("[data-spot]"); if (t) pickSpot(t.dataset.spot, true); });
+  main.querySelector(".pf-wrap")?.addEventListener("keydown", (e) => { const t = e.target.closest("[data-spot]"); if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickSpot(t.dataset.spot, true); } });
+  main.querySelector(".pf-wrap")?.addEventListener("mouseover", (e) => { const t = e.target.closest("[data-spot]"); if (t && t.dataset.spot !== main.querySelector(".pf-item.on")?.dataset.spot) pickSpot(t.dataset.spot, false); });
+  main.querySelector(".pf-wrap")?.addEventListener("mouseleave", () => pickSpot(null, false));
   $("#pg-whyall").onchange = (e) => { pg.whyAll = e.target.checked; main.querySelectorAll("details.pg-set, details.pg-alert").forEach((d) => { d.open = pg.whyAll || d.classList.contains("is-critical"); }); };
   $("#pg-over").onclick = () => pgStartOver("Started over");
   $("#pg-edit").onclick = () => { pg.view = "wizard"; pg.step = 0; renderPgMain(); };
