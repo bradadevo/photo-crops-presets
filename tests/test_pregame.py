@@ -22,21 +22,36 @@ for (const filter of Object.keys(R.FILTERS)) for (const level of ["beginner", "a
     + JSON.stringify(L.TERMS.map((t) => L.explain(t.id, bp)));
   if (/NaN|undefined|Infinity|Sony|a7 ?IV|a6600|S-Log/i.test(txt)) bad.push([mode, sport, time, sky, filter, level]);
 }
-// the sport's own optional questions: every answer (and none) on every sport
-for (const mode of Object.keys(R.MODES)) for (const sport of Object.keys(R.SPORTS)) for (const sensor of ["ff", "apsc"])
-for (const aperture of [2.8, 5.6]) for (const focal of [70, 200, 400, 600]) for (const time of Object.keys(R.TIMES))
-for (const spot of [null, ...Object.keys(R.GAME[sport].spot)]) for (const goal of [null, ...Object.keys(R.GAME[sport].goal)])
-for (const age of [null, ...Object.keys(R.GAME[sport].age)]) {
-  const a = { mode, sport, sensor, aperture, focal, time }; if (spot) a.spot = spot; if (goal) a.goal = goal; if (age) a.age = age;
+// the sport's own optional questions: every combination of answers (none, one, several) on every sport
+const subsets = (keys) => keys.reduce((all, k) => all.concat(all.map((x) => [...x, k])), [[]]);
+for (const sport of Object.keys(R.SPORTS)) for (const spot of subsets(Object.keys(R.GAME[sport].spot)))
+for (const goal of subsets(Object.keys(R.GAME[sport].goal))) for (const age of subsets(Object.keys(R.GAME[sport].age)))
+for (const mode of Object.keys(R.MODES)) for (const focal of [70, 200, 400, 600]) for (const time of ["noon", "night"]) {
+  const a = { mode, sport, focal, time, sensor: focal === 200 ? "apsc" : "ff", aperture: focal === 600 ? 5.6 : 2.8 };
+  if (spot.length) a.spot = spot; if (goal.length) a.goal = goal; if (age.length) a.age = age;
   const bp = R.build(a); n++;
   const txt = JSON.stringify(bp) + R.markdown(bp) + R.cheatSheet(bp);
   if (/NaN|undefined|Infinity|Sony|a7 ?IV|a6600|S-Log/i.test(txt) || !bp.ideal.items.length) bad.push([mode, sport, spot, goal, age]);
 }
+// what holds the camera, on every mode, sport, lens, filter, time and level
+for (const rig of Object.keys(R.RIGS)) for (const mode of Object.keys(R.MODES)) for (const sport of Object.keys(R.SPORTS))
+for (const focal of [70, 200, 400, 600]) for (const filter of Object.keys(R.FILTERS)) for (const time of Object.keys(R.TIMES)) for (const level of ["beginner", "advanced"]) {
+  const bp = R.build({ rig, mode, sport, focal, filter, time, level }); n++;
+  const txt = JSON.stringify(bp) + R.markdown(bp) + R.cheatSheet(bp) + JSON.stringify(L.TERMS.map((t) => L.explain(t.id, bp)));
+  if (/NaN|undefined|Infinity|Sony|a7 ?IV|a6600|S-Log|Ronin|DJI/i.test(txt)) bad.push([rig, mode, sport, focal, filter, time]);
+}
+const gim = R.build({ mode: "video", rig: "gimbal", focal: 400 }), still = R.build({ mode: "stills", rig: "gimbal" });
+const rigs = { gimStab: gim.tiers[0].items.find((x) => x.label === "Stabilization").value, gimMode: gim.tiers[1].items.some((x) => x.label === "Gimbal mode"),
+  gimWarn: gim.tiers[2].items.some((x) => x.title === "A long lens on a gimbal"), stillRig: JSON.stringify(still).includes("Stabilization"),
+  badRig: R.normalize({ rig: "drone" }).rig };
 const kids = R.build({ sport: "soccer", age: "kids", time: "night" }), pros = R.build({ sport: "soccer", age: "adults", time: "night" });
 const tags = (a) => R.build(a).ideal.items.map((x) => x.tag);
 const extra = { kidsT: kids.numbers.stills.t, prosT: pros.numbers.stills.t, wrongSport: R.normalize({ sport: "soccer", spot: "baseline" }).spot ?? null,
   standsShort: tags({ sport: "soccer", spot: "stands", focal: 200 }), baselineOver: tags({ sport: "basketball", spot: "baseline", focal: 600 }),
-  sidelineRight: tags({ sport: "soccer", spot: "sideline", focal: 400 }) };
+  sidelineRight: tags({ sport: "soccer", spot: "sideline", focal: 400 }),
+  oldSingle: R.normalize({ sport: "soccer", spot: "stands" }).spot, mixed: R.normalize({ sport: "soccer", spot: ["stands", "baseline", "stands"] }).spot,
+  contactT: R.build({ sport: "baseball", goal: ["bases", "contact"] }).numbers.stills.t, basesT: R.build({ sport: "baseball", goal: ["bases"] }).numbers.stills.t,
+  twoSpots: tags({ sport: "soccer", spot: ["sideline", "stands"], focal: 200 }), ...rigs };
 const soc = R.build({ mode: "stills", sport: "soccer", aperture: 2.8, focal: 400, time: "noon", sky: "clear" });
 const gym = R.build({ mode: "stills", sport: "basketball", aperture: 2.8, focal: 70 });
 const vid = R.build({ mode: "video", sport: "soccer", aperture: 2.8, time: "noon", sky: "clear", level: "beginner" });
@@ -58,6 +73,11 @@ def test_engine_every_combination(tmp_path):
     assert 3000 < out["gymIso"] < 6400 and abs(out["gymT"] - 1 / 1000) < 1e-9  # a gym at 1/1000 f/2.8
     assert out["kidsT"] > out["prosT"]  # kids are slower: a slower shutter floor (less ISO at night)
     assert out["wrongSport"] is None  # an answer from another sport is dropped
+    assert out["gimStab"].startswith("In-body: Off") and out["gimMode"] and out["gimWarn"]  # a gimbal: its own settings and warnings
+    assert out["stillRig"] is False and out["badRig"] == "handheld"  # stills ignore the support; unknown answers fall back
+    assert out["oldSingle"] == ["stands"] and out["mixed"] == ["stands"]  # a saved single answer still reads; strays and repeats go
+    assert out["contactT"] < out["basesT"]  # the fastest shot picked sets the shutter
+    assert out["twoSpots"].count("short") == 2  # reach at the farthest spot, and one zoom across both
     assert out["standsShort"][0] == "short" and out["baselineOver"][0] == "over" and out["sidelineRight"][0] == "right"
     assert 4.5 < out["nd"] < 5.5  # noon sun, f/2.8, 1/125, ISO 100: about 5 stops of ND
     assert abs(out["trade"] - 0.5) < 1e-6  # a shutter twice as long needs half the ISO

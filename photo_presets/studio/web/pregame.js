@@ -14,7 +14,7 @@ const PG_STEPS = [
   { title: "Which sport?", why: "Each sport has its own speed, distance and chaos: that sets the shutter floor, the focus area and how stubborn the tracking should be.",
     groups: [{ key: "sport", options: PGR.SPORTS }] },
   { title: (a) => `Your ${PGR.SPORTS[a.sport].label.toLowerCase()} game`, optional: true,
-    why: "Optional, and each one sharpens the plan: where you stand sets the distance (the reach and the sharp zone), the shot you want gets its own tip, and younger players move slower, so the shutter can too. Skip any you don't know; tap an answer again to clear it.",
+    why: "Optional, and each one sharpens the settings: where you stand sets the distance (the reach and the sharp zone), what you want to capture sets how fast the shutter must be (a bat at contact needs more than the bench), and younger players move slower, so the shutter can too. Pick as many as apply in each (the fastest shot and players set the shutter, your farthest spot the reach), or skip any of them.",
     groups: ["spot", "goal", "age"].map((key) => ({ key, game: true, label: PGR.GAME_QS[key] })) },
   { title: "Your sensor and glass", why: "The widest aperture is how much light your lens can gather: f/2.8 is two stops (4x the light) more than f/5.6. The focal length sets how deep the sharp zone is at game distances.",
     groups: [{ key: "sensor", label: "Sensor", options: { ff: { label: "Full-Frame Hybrid Body", sub: "Cleaner at high ISO" }, apsc: { label: "APS-C Hybrid Body", sub: "1.5x reach from the same lens" } } },
@@ -24,8 +24,9 @@ const PG_STEPS = [
     groups: [{ key: "framing", label: "Framing", options: PGR.FRAMING }, { key: "kit", label: "Team colors", options: PGR.KITS }] },
   { title: "When, and what's the light?", why: "Light sets everything else: noon sun is about 128 times brighter than stadium lights (7 stops). The 6 PM transition is the hardest light in sports.",
     groups: [{ key: "time", label: "Time", options: PGR.TIMES }, { key: "sky", label: "Sky", options: PGR.SKIES }] },
-  { title: "Any filter on the lens?", why: "Filters cost light and add their own traps: a variable ND shows an X at full strength, a polarizer eats 1.5–2 stops, and any filter can ghost under stadium lights.",
-    groups: [{ key: "filter", options: PGR.FILTERS }] },
+  { title: (a) => a.mode === "stills" ? "Any filter on the lens?" : "Filter, and what holds the camera",
+    why: "Filters cost light and add their own traps: a variable ND shows an X at full strength, a polarizer eats 1.5–2 stops, and any filter can ghost under stadium lights. For video, what holds the camera decides the stabilization settings: a gimbal wants the camera's own turned down, a tripod wants it off.",
+    groups: [{ key: "filter", label: "Filter", options: PGR.FILTERS }, { key: "rig", label: "How will you hold it for video?", options: PGR.RIGS }] },
   { title: "How hands-on do you want to be?", why: "Beginners get Auto ISO as a safety net and fewer things to set. Advanced gets fixed ISO numbers, back-button focus, recall banks and picture profiles.",
     groups: [{ key: "level", options: PGR.LEVELS }] },
 ];
@@ -117,6 +118,7 @@ async function pgSave() {
 // The wizard --------------------------------------------------------------------------------------
 function pgVisible(group) {
   const a = PGR.normalize(pg.answers);
+  if (group.key === "rig" && a.mode === "stills") return null;
   if (group.game) return Object.entries(PGR.GAME[a.sport][group.key]);
   if (group.key === "time") {
     const indoor = !PGR.SPORTS[a.sport].outdoor;
@@ -145,7 +147,7 @@ function renderPgWizard(main) {
     <h1>${esc(typeof s.title === "function" ? s.title(a) : s.title)}${s.optional ? ` <span class="pg-opt-tag">Optional</span>` : ""}</h1>
     <p class="pg-why">${icon("info")}<span>${pgLinked(s.why)}</span></p>
     ${groups.map(({ g, opts }) => `<div class="pg-group">${g.label ? `<h3>${esc(g.label)}</h3>` : ""}
-      <div class="pg-opts${opts.length > 4 ? " many" : ""}">${opts.map(([k, o]) => `<button class="pg-opt${String(a[g.key]) === String(k) ? " on" : ""}" data-key="${g.key}" data-val="${esc(k)}">
+      <div class="pg-opts${opts.length > 4 ? " many" : ""}">${opts.map(([k, o]) => `<button class="pg-opt${(g.game ? (a[g.key] || []).includes(k) : String(a[g.key]) === String(k)) ? " on" : ""}" data-key="${g.key}" data-val="${esc(k)}">
         ${g.icons?.[k] ? icon(g.icons[k]) : ""}<b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</button>`).join("")}</div></div>`).join("")}
     ${a.sport === "basketball" && pg.step === 4 ? `<p class="faint">Basketball is indoors: the light is the gym's.</p>` : ""}
     <div class="pg-nav"><button class="btn ghost" id="pg-back" ${pg.step === 0 ? "hidden" : ""}>${icon("left")} Back</button><span style="flex:1"></span>
@@ -154,10 +156,13 @@ function renderPgWizard(main) {
   paintIcons(main);
   main.querySelectorAll(".pg-opt").forEach((b) => b.onclick = () => {
     const v = b.dataset.val, key = b.dataset.key;
-    if (s.optional && String(pg.answers[key]) === v) delete pg.answers[key];  // tap again: no answer
-    else pg.answers[key] = isNaN(+v) ? v : +v;
+    if (s.optional) {  // as many as apply: a tap adds or removes one
+      const now = new Set(PGR.normalize(pg.answers)[key] || []);
+      now.has(v) ? now.delete(v) : now.add(v);
+      if (now.size) pg.answers[key] = [...now]; else delete pg.answers[key];
+    } else pg.answers[key] = isNaN(+v) ? v : +v;
     pg.dirty = true;
-    if (s.groups.length === 1 && !last) { pg.step++; renderPgMain(); } else renderPgMain();
+    if (groups.length === 1 && !s.optional && !last) { pg.step++; renderPgMain(); } else renderPgMain();
   });
   main.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => { pg.step = +b.dataset.step; renderPgMain(); });
   $("#pg-back").onclick = () => { pg.step = Math.max(0, pg.step - 1); renderPgMain(); };
@@ -192,7 +197,7 @@ function renderPgBlueprint(main) {
   const tiers = bp.tiers.map((t) => `<section class="pg-tier t${t.id}"><h2><span class="n">${t.id}</span>${esc(t.title)}<em>${esc(t.badge)}</em></h2>
     ${t.items ? `<div class="pg-items">${t.items.map((x) => x.level
       ? `<div class="pg-warn ${x.level}"><span class="lv">${PG_LEVEL[x.level]}</span><b>${esc(x.title)}</b><p>${pgLinked(x.text)}</p></div>`
-      : `<div class="pg-item"><div class="k">${pgLinked(x.label)}</div><div class="v">${esc(x.value)}</div><p>${pgLinked(x.why)}</p>${x.not || x.ties ? `<dl class="pg-teach">${x.not ? `<dt class="no">Why not</dt><dd>${pgLinked(x.not.replace(/^Not /, ""))}</dd>` : ""}${x.ties ? `<dt>Works with</dt><dd>${pgLinked(x.ties)}</dd>` : ""}</dl>` : ""}</div>`).join("")}</div>` : ""}
+      : `<div class="pg-item"><div class="k">${pgLinked(x.label)}</div><div class="v">${esc(x.value)}</div><p>${pgLinked(x.why)}</p>${x.not || x.ties ? `<dl class="pg-teach">${x.not ? `<dt class="no">Why not</dt><dd>${pgLinked(x.not.replace(/^Not (.)/, (_, c) => c.toUpperCase()))}</dd>` : ""}${x.ties ? `<dt>Works with</dt><dd>${pgLinked(x.ties)}</dd>` : ""}</dl>` : ""}</div>`).join("")}</div>` : ""}
     ${t.checklist ? t.checklist.map((g) => `<h3>${esc(g.title)}</h3><ul class="pg-check">${g.items.map((c) => `<li><label><input type="checkbox" data-c="${c.id}" ${pg.checked[c.id] ? "checked" : ""}><span>${pgLinked(c.text)}</span></label></li>`).join("")}</ul>`).join("") : ""}
   </section>`).join("");
   main.innerHTML = `<div class="pg-bp">

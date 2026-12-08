@@ -494,9 +494,14 @@ picture, and plain rules.
 The same checks run from Terminal in the clip-analyzer project.
 
 **Pregame tab** (before the game): seven questions (capture mode; sport; sensor, widest
-aperture and longest focal length; framing and team colors; time and sky; filter; experience), and three
-optional ones about that sport's game (where you can stand, which sets the distance; the shot you want most,
-which gets its own tip; who's playing, kids to adults, which scales the shutter floor with their speed), then a
+aperture and longest focal length; framing and team colors; time and sky; filter, and for video what holds
+the camera (handheld, monopod, tripod or a 3-axis gimbal: it sets the stabilization, and a gimbal gets its mode,
+follow speed and balance, its own warnings for long lenses, a VND and hybrid stills, a checklist and a place in
+the ideal setup); experience), and three
+optional ones about that sport's game, each with as many answers as apply (where you can stand: the nearest
+spot sets the sharp-zone distance, the farthest the reach, several get a zoom-range check; what you want to
+capture: the fastest shot sets the shutter, a bat at contact faster than the bench; who's playing, kids to
+adults: the fastest players scale the shutter floor, the smallest set the framing), then a
 Gameday Blueprint from highest priority to lowest: 1 exposure and motion (shutter floor, aperture with the
 sharp zone worked out at your focal length and distance, ISO or Auto ISO limits, exposure compensation;
 for video the frame rate, the 180° shutter, the ND in stops and the picture profile; for hybrid a 1/2/3

@@ -35,9 +35,10 @@ const PregameRules = (() => {
       sensWhy: "Screens and drives put bodies in front of your player constantly: Standard holds through a screen and still follows a cut.",
       lens: "24-70mm f/2.8 from the baseline, 70-200mm f/2.8 for the far court; an 85mm or 35mm f/1.8 prime saves the dark gyms" },
   };
-  // Three optional questions per sport: where you can stand (the distance to the play: dist typical, near the
-  // closest), the shot you want most (a tip), and who's playing (speed: the shutter floor scales with it; height
-  // sets the framing math).
+  // Three optional questions per sport, each with as many answers as apply: where you can stand (the distance to
+  // the play: dist typical, near the closest), what you want to capture (its speed: the fastest shot sets the
+  // shutter; and a tip each), and who's playing (speed: the fastest players set the shutter; the smallest set the
+  // framing math).
   const AGES = (kids, teens, adults) => ({ kids: { label: "Kids", sub: kids, speed: 0.6, h: 1.35 },
     teens: { label: "Teens / high school", sub: teens, speed: 1, h: 1.7 }, adults: { label: "College / adult", sub: adults, speed: 1.25, h: 1.8 } });
   const GAME = {
@@ -48,9 +49,9 @@ const PregameRules = (() => {
           tip: "Behind the end line you get every shot on goal head-on. Stay out of the goal area and off to the side of the post (most leagues ask for it), and change ends at half time." },
         stands: { label: "In the stands or behind a fence", sub: "20–50 m back", dist: 30, near: 15,
           tip: "From the stands, the near touchline is your best frame: wait for plays on your side. Through a fence, press the lens hood against the mesh wide open and the wire vanishes." } },
-      goal: { shots: { label: "Shots and goals", sub: "The strike, the save", tip: "Pre-aim at the goal mouth when the ball reaches the final third, and fire short bursts from the wind-up: the strike lasts a tenth of a second." },
-        faces: { label: "Faces and celebrations", sub: "Emotion, the moment after", tip: "Keep shooting after the goal: the celebration is the best photo of the game. Turn to the bench and the parents for the reaction too." },
-        team: { label: "Every player", sub: "A gallery for the team and parents", tip: "Keep a list and tick names off at half time: the quiet defenders are the ones parents never get photos of. Substitutions and throw-ins are easy portraits." } },
+      goal: { shots: { label: "Shots and goals", sub: "The strike, the save: faster shutter", speed: 1.25, tip: "Pre-aim at the goal mouth when the ball reaches the final third, and fire short bursts from the wind-up: the strike lasts a tenth of a second." },
+        faces: { label: "Faces and celebrations", sub: "Emotion, the moment after", speed: 1, tip: "Keep shooting after the goal: the celebration is the best photo of the game. Turn to the bench and the parents for the reaction too." },
+        team: { label: "Every player", sub: "A gallery for the team and parents", speed: 1, tip: "Keep a list and tick names off at half time: the quiet defenders are the ones parents never get photos of. Substitutions and throw-ins are easy portraits." } },
       age: AGES("Under 12", "High school, club", "College, adult leagues") },
     baseball: {
       spot: { well: { label: "Photo well or by the dugout", sub: "Field level along a baseline", dist: 28, near: 18,
@@ -59,9 +60,9 @@ const PregameRules = (() => {
           tip: "Press the lens hood against the fence, wide open: the mesh disappears. You get the pitcher face-on and the catcher close; the batter from behind." },
         stands: { label: "Stands or the outfield fence", sub: "30–100 m back", dist: 45, near: 30,
           tip: "From the stands, a long lens on the plate is your safest shot. Down the lines, near the foul pole, you see the infield plays from the side." } },
-      goal: { contact: { label: "The batter at contact", sub: "The ball on the bat", tip: "Pre-focus on the batter and start a burst as the pitcher's arm comes forward: contact comes about 0.4 s after release." },
-        bases: { label: "Plays at the bases", sub: "Slides, tags, double plays", tip: "Pre-focus on the bag the runner is heading to, and wait: the throw and the slide arrive at the spot you're already focused on." },
-        pitcher: { label: "The pitcher's delivery", sub: "Face, release, follow-through", tip: "Shoot from the side the pitcher throws from (third base for a right-hander) for the face at release." } },
+      goal: { contact: { label: "The batter at contact", sub: "The ball on the bat: the fastest shutter", speed: 1.6, tip: "Pre-focus on the batter and start a burst as the pitcher's arm comes forward: contact comes about 0.4 s after release." },
+        bases: { label: "Plays at the bases", sub: "Slides, tags, double plays", speed: 1, tip: "Pre-focus on the bag the runner is heading to, and wait: the throw and the slide arrive at the spot you're already focused on." },
+        pitcher: { label: "The pitcher's delivery", sub: "Face, release, follow-through: faster shutter", speed: 1.25, tip: "Shoot from the side the pitcher throws from (third base for a right-hander) for the face at release." } },
       age: AGES("12 and under", "High school", "College, adult") },
     track: {
       spot: { infield: { label: "Infield or finish-line access", sub: "Credentialed, close to the lanes", dist: 15, near: 5,
@@ -70,9 +71,9 @@ const PregameRules = (() => {
           tip: "At the rail on the far bend, runners come at you round the curve: faces, and the field strung out behind them." },
         stands: { label: "In the stands", sub: "15–60 m up and back", dist: 35, near: 15,
           tip: "Up in the stands, shoot the field events on your side and the home straight; the height clears the officials and the barriers." } },
-      goal: { finish: { label: "The finish", sub: "The lean, the emotion", tip: "Pre-focus on the finish line and fire a burst as the leader hits about 5 m out; then keep shooting for the reaction." },
-        race: { label: "Mid-race action", sub: "Hurdles, the bend, the pack", tip: "For hurdles, shoot the lead leg over the barrier: pre-focus on one hurdle and wait for your athlete." },
-        field: { label: "Jumps and throws", sub: "The peak of the action", tip: "Every jump and throw has a peak that repeats: watch one attempt, then pre-focus where the peak happens and wait for the next." } },
+      goal: { finish: { label: "The finish", sub: "The lean, the emotion: sprinters at top speed", speed: 1.25, tip: "Pre-focus on the finish line and fire a burst as the leader hits about 5 m out; then keep shooting for the reaction." },
+        race: { label: "Mid-race action", sub: "Hurdles, the bend, the pack", speed: 1, tip: "For hurdles, shoot the lead leg over the barrier: pre-focus on one hurdle and wait for your athlete." },
+        field: { label: "Jumps and throws", sub: "The peak of the action: faster shutter", speed: 1.25, tip: "Every jump and throw has a peak that repeats: watch one attempt, then pre-focus where the peak happens and wait for the next." } },
       age: AGES("Middle school", "High school", "College, open") },
     football: {
       spot: { sideline: { label: "Sideline, field level", sub: "Between the 20s and the end zone", dist: 15, near: 5,
@@ -81,9 +82,9 @@ const PregameRules = (() => {
           tip: "In the red zone, the end zone is the best spot on the field: the quarterback, the run, and the touchdown, all face-on." },
         stands: { label: "In the stands", sub: "20–60 m back", dist: 35, near: 20,
           tip: "From the stands, sit near the 20-yard line on the end your team attacks: higher seats see over the sideline crowd." } },
-      goal: { run: { label: "Runs and tackles", sub: "The ball carrier", tip: "Follow the ball after the snap, not the quarterback's arm: the handoff is the cue. Tracking on the ball carrier's face holds through the tackle." },
-        pass: { label: "Passes and catches", sub: "The quarterback, the receiver", tip: "Frame the quarterback before the snap; for the catch, watch the receiver's eyes go up and fire then." },
-        sideline: { label: "Sideline and crowd", sub: "Coaches, the bench, the band", tip: "Between plays turn around: coaches' faces, the bench after a big play and the student section tell the story of the game." } },
+      goal: { run: { label: "Runs and tackles", sub: "The ball carrier", speed: 1, tip: "Follow the ball after the snap, not the quarterback's arm: the handoff is the cue. Tracking on the ball carrier's face holds through the tackle." },
+        pass: { label: "Passes and catches", sub: "The arm and the ball: faster shutter", speed: 1.25, tip: "Frame the quarterback before the snap; for the catch, watch the receiver's eyes go up and fire then." },
+        sideline: { label: "Sideline and crowd", sub: "Coaches, the bench, the band: slower is fine", speed: 0.6, tip: "Between plays turn around: coaches' faces, the bench after a big play and the student section tell the story of the game." } },
       age: AGES("Youth league", "High school", "College, adult") },
     basketball: {
       spot: { baseline: { label: "On the baseline", sub: "Floor level, under the basket", dist: 6, near: 2,
@@ -92,12 +93,12 @@ const PregameRules = (() => {
           tip: "From the side you get the jump shots and the passing lanes. Sit near the free-throw line extended, on the end your team attacks in the half you care about." },
         bleachers: { label: "In the bleachers", sub: "Up and back", dist: 15, near: 8,
           tip: "From the bleachers, the end of the court nearest you is the frame. Sit low: the higher you go, the more you shoot the tops of heads." } },
-      goal: { drives: { label: "Drives and layups", sub: "The attack at the rim", tip: "Pre-focus near the rim on your side and wait for the drive: the layup is at a spot you already know." },
-        shots: { label: "Jump shots and faces", sub: "The release", tip: "Shoot at the top of the jump: the ball is just leaving the fingers, eyes on the rim." },
-        bench: { label: "Rebounds and the bench", sub: "The scramble, the reaction", tip: "Under the boards, Zone catches the scramble. During timeouts, turn to the bench: the huddle is a picture." } },
+      goal: { drives: { label: "Drives and layups", sub: "The attack at the rim: faster shutter", speed: 1.25, tip: "Pre-focus near the rim on your side and wait for the drive: the layup is at a spot you already know." },
+        shots: { label: "Jump shots and faces", sub: "The release", speed: 1, tip: "Shoot at the top of the jump: the ball is just leaving the fingers, eyes on the rim." },
+        bench: { label: "Rebounds and the bench", sub: "The scramble, the reaction", speed: 0.8, tip: "Under the boards, Zone catches the scramble. During timeouts, turn to the bench: the huddle is a picture." } },
       age: AGES("12 and under", "High school", "College, adult") },
   };
-  const GAME_QS = { spot: "Where can you stand?", goal: "What do you want most?", age: "Who's playing?" };
+  const GAME_QS = { spot: "Where can you stand? (all that apply)", goal: "What do you want to capture? (all that apply)", age: "Who's playing? (all that apply)" };
 
   const APERTURES = { 2.8: { label: "f/2.8", sub: "Constant: the pro zooms" }, 4: { label: "f/4", sub: "Constant: lighter zooms" },
     5.6: { label: "Variable f/3.5-5.6", sub: "Kit and super-zooms (f/5.6 at the long end)" } };
@@ -119,11 +120,14 @@ const PregameRules = (() => {
     mixed: { label: "Partly cloudy", tag: "Mixed" }, lights: { label: "Stadium / gym LEDs", tag: "Lights" } };
   const FILTERS = { none: { label: "None" }, vnd: { label: "Variable ND", sub: "VND" }, cpl: { label: "Circular polarizer", sub: "CPL" },
     uv: { label: "Clear / UV", sub: "Protection only" } };
+  // How the camera is held for video (stills ignore it)
+  const RIGS = { handheld: { label: "Handheld", sub: "In-body stabilization does the work" }, monopod: { label: "Monopod", sub: "With a fluid or tilt head" },
+    tripod: { label: "Tripod", sub: "Fluid head, locked-off or panning" }, gimbal: { label: "3-axis gimbal", sub: "A motorized handheld stabilizer" } };
   const LEVELS = { beginner: { label: "Beginner", sub: "Auto ISO safety nets, fewer things to set" },
     advanced: { label: "Advanced", sub: "Full manual, recall banks, picture profiles" } };
 
   const DEFAULTS = { mode: "stills", sport: "soccer", sensor: "ff", aperture: 2.8, focal: 400, framing: "single", kit: "light",
-    time: "4pm", sky: "clear", filter: "none", level: "beginner" };
+    time: "4pm", sky: "clear", filter: "none", rig: "handheld", level: "beginner" };
 
   // Light, in EV at ISO 100 -------------------------------------------------------------------------
   const EV = {
@@ -162,7 +166,11 @@ const PregameRules = (() => {
     if (i.time === "night") i.sky = "lights";
     else if (i.sky === "lights" && i.time !== "6pm") i.sky = "clear";
     if (i.time === "6pm" && i.sky === "lights") i.sky = "clear";
-    for (const k of Object.keys(GAME_QS)) if (!GAME[i.sport][k][i[k]]) delete i[k];
+    if (!RIGS[i.rig]) i.rig = "handheld";
+    for (const k of Object.keys(GAME_QS)) {
+      const v = [...new Set((Array.isArray(i[k]) ? i[k] : i[k] != null ? [i[k]] : []).filter((x) => GAME[i.sport][k][x]))];
+      if (v.length) i[k] = v; else delete i[k];
+    }
     return i;
   }
 
@@ -187,7 +195,7 @@ const PregameRules = (() => {
     const s = SPORTS[i.sport], ff = i.sensor === "ff", c = ff ? 0.02 : 0.013;
     const comfy = ff ? 6400 : 3200, ceiling = ff ? 12800 : 6400;
     const g = game(i), maxA = i.aperture, f = i.focal;
-    const d = g.spot ? g.spot.dist : Math.min(s.dist, f <= 70 ? 6 : f <= 200 ? 15 : s.dist);
+    const d = g.near ? g.near.dist : Math.min(s.dist, f <= 70 ? 6 : f <= 200 ? 15 : s.dist);
     // aperture: wide open to isolate; deep enough for the group to be sharp
     let n = maxA, deepNote = "";
     const needed = s.depth * f * f / (2 * c * (d * 1000) ** 2) * 1000;
@@ -210,15 +218,48 @@ const PregameRules = (() => {
     return { t, n, iso, isoEnd, comfy, ceiling, d, f, zone, deepNote, compromise, needed, c };
   }
 
-  /** The sport's own answers, looked up (each may be missing: then the sport's typical). */
+  /** The sport's own answers, combined: the nearest and farthest spots, the fastest shot and players (they set
+   *  the shutter), the smallest players (they set the framing). Each is missing when not answered. */
   function game(i) {
-    const G = GAME[i.sport], age = G.age[i.age];
-    return { spot: G.spot[i.spot], goal: G.goal[i.goal], age, speed: age ? age.speed : 1, h: age ? age.h : 1.7 };
+    const G = GAME[i.sport], pick = (k) => (i[k] || []).map((v) => G[k][v]).filter(Boolean);
+    const spots = pick("spot"), goals = pick("goal"), ages = pick("age");
+    const top = (list) => list.reduce((a, b) => (!a || b.speed > a.speed ? b : a), null);
+    const age = top(ages), goal = top(goals);
+    const near = spots.length ? spots.reduce((a, b) => (b.dist < a.dist ? b : a)) : null;
+    const far = spots.length ? spots.reduce((a, b) => (b.dist > a.dist ? b : a)) : null;
+    return { spots, goals, ages, age, goal, near, far,
+      speed: (age ? age.speed : 1) * (goal ? goal.speed : 1), h: ages.length ? Math.min(...ages.map((x) => x.h)) : 1.7 };
+  }
+  /** Why the shutter floor moved: the fastest players and the fastest shot picked. */
+  function speedWhy(G) {
+    const pct = (k) => `${Math.round(Math.abs(k - 1) * 100)}% ${k < 1 ? "slower" : "faster"}`;
+    const parts = [];
+    if (G.age && G.age.speed !== 1) parts.push(`${G.ages.length > 1 ? "The fastest players you picked, " : ""}${G.age.label.toLowerCase()}${G.ages.length > 1 ? "," : ""} move about ${pct(G.age.speed)} than high schoolers`);
+    if (G.goal && G.goal.speed !== 1) parts.push(`${G.goals.length > 1 ? "the fastest shot you picked" : "your shot"}, ${G.goal.label.toLowerCase()}, ${G.goal.speed > 1 ? `moves about ${pct(G.goal.speed)} than the run of play` : "is slower than the run of play"}`);
+    const t = parts.join(", and ");
+    return t[0].toUpperCase() + t.slice(1);
   }
   /** The shutter floor: the sport's, scaled by how fast these players move. */
   function floorOf(i) { return 1 / near(SHUTTERS, game(i).speed / SPORTS[i.sport].shutter); }
 
+  /** Video stabilization: what's left to the camera depends on what's holding it. */
+  function stabilization(i) {
+    const long = i.focal >= 200;
+    const pick = {
+      handheld: { value: "In-body stabilization: Active (or Standard for pans)",
+        why: "Active steadies walking footage digitally, for a slight crop (about 1.1x); Standard keeps the whole frame for pans from where you stand." + (long ? ` At ${i.focal}mm handheld video shakes visibly: brace your elbows, lean on something, or use a monopod.` : "") },
+      monopod: { value: "In-body stabilization: Standard",
+        why: "The monopod takes the weight and the up-and-down bob; stabilization cleans up the small twists. A fluid head (or a tilt head) makes the pans that follow play smooth." + (long ? ` It's the right support for ${i.focal}mm video.` : "") },
+      tripod: { value: "In-body and lens stabilization: Off",
+        why: "On a tripod, stabilization hunts for movement that isn't there and can drift on a still shot. Set the fluid head's drag to the speed of play for pans." },
+      gimbal: { value: "In-body: Off (or Standard) · Active: Off · lens stabilization: Off",
+        why: "The gimbal's motors do the stabilizing. Active adds a crop and fights the gimbal: both correct the same move and the picture wobbles. Some shooters keep Standard on for the walking micro-jitter the motors miss: test both in the backyard." },
+    }[i.rig];
+    return { label: "Stabilization", ...pick };
+  }
+
   function exposureComp(i) {
+
     if (i.kit === "light") {
       return i.framing === "single"
         ? { value: "+0.3 EV", why: "A white jersey filling the frame fools the meter into dimming it toward gray: +0.3 brings it back. On wider frames with grass around the player, switch to −0.3 to −0.7: then the grass sets the exposure and the white shirts blow out. Trust the zebras over either rule." }
@@ -261,8 +302,8 @@ const PregameRules = (() => {
       big.push({ k: "Shutter", v: sh(S.t) }, { k: "Aperture", v: fn(S.n) }, { k: "ISO", v: (adv ? "" : "Auto ≈ ") + isoTxt(Math.max(100, S.iso)).replace("ISO ", "") });
       const G = game(i), floor = floorOf(i);
       t1.push({ label: "Shutter speed (floor)", value: `${sh(S.t)} or faster`,
-        why: (G.age && G.speed !== 1 ? `${G.age.label === "Kids" ? "Kids" : "College and adult players"} move about ${G.speed < 1 ? `${Math.round((1 - G.speed) * 100)}% slower` : `${Math.round((G.speed - 1) * 100)}% faster`} than high schoolers, so the floor is ${sh(floor)} instead of ${sh(s.shutter)}. ` : "")
-          + `${G.age && G.speed !== 1 ? "That's enough" : `${s.label} needs ${sh(floor)}`} to freeze ${i.sport === "baseball" ? "the swing and the ball off the bat (the ball itself still blurs: that's normal)" : i.sport === "track" ? "a sprinter's legs and arms" : i.sport === "basketball" ? "hands and the ball on a drive" : "a kick, a tackle and flying hair"}.`
+        why: (floor !== 1 / near(SHUTTERS, 1 / s.shutter) ? `${speedWhy(G)}, so the floor is ${sh(floor)} instead of ${sh(s.shutter)}. ` : "")
+          + `${floor !== 1 / near(SHUTTERS, 1 / s.shutter) ? "That's fast enough to" : `${s.label} needs ${sh(floor)} to`} freeze ${i.sport === "baseball" ? "the swing and the ball off the bat (the ball itself still blurs: that's normal)" : i.sport === "track" ? "a sprinter's legs and arms" : i.sport === "basketball" ? "hands and the ball on a drive" : i.sport === "football" ? "a tackle, a stiff arm and the ball in flight" : "a kick, a tackle and flying hair"}.`
           + (S.t < floor ? ` The light allows ${sh(S.t)} here: take it, it costs nothing.` : "")
           + (S.compromise ? ` It's dark enough that ${S.compromise}.` : "") });
       t1.push({ label: "Aperture", value: i.framing === "single" ? `${fn(S.n)} (wide open)` : fn(S.n),
@@ -292,6 +333,7 @@ const PregameRules = (() => {
       t1.push({ label: "Picture profile", value: V.log ? `Log profile, base ISO ${V.base}, expose +1 to +1.7 over the meter` : adv ? "Neutral / standard profile (no log)" : "Standard profile",
         why: V.log ? "Harsh sun puts bright white jerseys next to deep shade: log keeps both, but needs grading, and its noise shows unless exposed generously (zebras on the brightest shirt at 94–100)." : L.where !== "sun" ? "Under artificial light the scene has little range, and log only adds noise: a standard profile looks right straight out of camera." : "Soft or changing light doesn't need log's range, and a standard profile is ready to post without grading." });
     }
+    if (doVideo) t1.push(stabilization(i));
     if (i.mode === "hybrid") {
       t1.push({ label: "Mode dial split (recall slots 1 / 2 / 3)", value: "1 = Stills action · 2 = Stills backup · 3 = Video",
         why: hybridSplit(i, S, V, L) });
@@ -327,13 +369,19 @@ const PregameRules = (() => {
       t2.push({ label: "AF transition speed / subject shift", value: "Transition 5–7 (fast) · Shift 4–5 (responsive)",
         why: "A player running at you changes distance fast: a slow transition always lags behind them, and a low shift sensitivity leaves the focus on the background (the Evaluate tab finds exactly this in clips)." });
     }
+    if (doVideo && i.rig === "gimbal") {
+      t2.push({ label: "Gimbal mode", value: "Pan Follow · fast follow speed · balanced and auto-tuned with the lens and ND on",
+        why: "Pan Follow lets your pans through and keeps the horizon level: right for tracking play along the line. Switch to Lock for a fixed shot while you walk, and Pan-Tilt Follow when players come up at you. Sport moves fast: a fast follow speed with a little deadband, so a footstep doesn't swing the frame." });
+      t2.push({ label: "Gimbal and focus", value: "AF-C with face and eye detection; record from the gimbal's trigger",
+        why: "Modern autofocus keeps up with a walking shot: no focus motor needed. Connect the camera-control cable so the gimbal's button starts and stops recording, and your hands never leave the handles." });
+    }
     t2.forEach((x) => Object.assign(x, teach(x.label, i, S, V)));
     tiers.push({ id: 2, title: "Autofocus & drive", badge: "Lock it in", items: t2 });
 
     // Tier 3: no surprises
     const g3 = game(i), yours = [];
-    if (g3.spot) yours.push({ level: "tip", title: `Your spot: ${g3.spot.label.toLowerCase()}`, text: g3.spot.tip });
-    if (g3.goal) yours.push({ level: "tip", title: `Your shot: ${g3.goal.label.toLowerCase()}`, text: g3.goal.tip });
+    for (const x of g3.spots) yours.push({ level: "tip", title: `Your spot: ${x.label.toLowerCase()}`, text: x.tip });
+    for (const x of g3.goals) yours.push({ level: "tip", title: `Your shot: ${x.label.toLowerCase()}`, text: x.tip });
     tiers.push({ id: 3, title: "No surprises", badge: "Warnings", items: [...warnings(i, L, S, V), ...yours] });
 
     // Tier 4: readiness
@@ -377,6 +425,13 @@ const PregameRules = (() => {
         ? { not: "Not standard: the white shirts or the shade would clip in this light.", ties: `Log's base ISO is ${V.base}: higher than standard's 100, so the ND needs ${log2(V.base / 100).toFixed(0)} stops more in sun.` }
         : { not: "Not log: this light doesn't need its range, and log's noise shows when it's dark.",
             ties: V.flicker && i.time !== "6pm" ? "Under lights there's little range to save: standard's colors are ready to post, and its lower base ISO keeps the noise down." : "Base ISO 100 means fewer ND stops in the sun, and a picture ready to post." },
+      "Stabilization": () => ({
+        not: { handheld: "Not off: handheld video without it shows every heartbeat.", monopod: "Not Active: it crops the frame for shake the monopod already stops.", tripod: "Not on: with nothing to correct, it drifts on a still shot.", gimbal: "Not Active: it crops the picture and fights the gimbal's motors, and both correcting the same move makes a wobble." }[i.rig],
+        ties: i.rig === "gimbal" ? "The gimbal steadies rotation; your knees steady the bob; the 180° shutter keeps the motion natural." : "Steadier footage lets the 180° shutter's natural blur read as motion, not shake." }),
+      "Gimbal mode": () => ({ not: "Not Lock for following play: it holds one direction, so the players run out of the frame.",
+        ties: "Balance first, then auto-tune: the motor strength is set for the weight on it, including the ND." }),
+      "Gimbal and focus": () => ({ not: "Not manual focus with a focus wheel: at sports speed, face detection is quicker than your thumb.",
+        ties: "Pairs with the AF transition speed above: the gimbal moves smoothly, the focus has to follow as fast." }),
       "Mode dial split (recall slots 1 / 2 / 3)": () => ({ not: "Not one setup for everything: a stills shutter makes choppy video, a video shutter blurs stills.",
         ties: "Each slot stores the shutter, aperture, ISO, focus area and drive together: one turn switches them all." }),
       "Focus mode": () => ({ not: `Not AF-S: it locks once, and a player running ${run.toFixed(0)} m/s leaves a ${S ? cm(depth(S.n, S.f, S.d, S.c)) : "thin"} sharp zone in a fraction of a second.`,
@@ -404,19 +459,23 @@ const PregameRules = (() => {
   function ideal(i, L, S, V) {
     const s = SPORTS[i.sport], g = game(i), ff = i.sensor === "ff", out = [];
     const add = (tag, title, text) => out.push({ tag, label: IDEAL_TAGS[tag], title, text });
-    const d = g.spot ? g.spot.dist : s.dist, close = g.spot ? g.spot.near : Math.max(3, Math.round(s.dist / 4));
+    const d = g.far ? g.far.dist : s.dist, close = g.near ? Math.min(...g.spots.map((x) => x.near)) : Math.max(3, Math.round(s.dist / 4));
     const H = ff ? 24 : 15.6;  // sensor height, mm (landscape)
     // reach: the frame height a player needs (knees up for one player, two or three players across for a group)
     const frame = i.framing === "single" ? g.h * 0.75 : 2.7, what = i.framing === "single" ? "a player from the knees up" : "two or three players";
     const need = d * H / frame, covers = d * H / i.focal, fill = Math.min(100, Math.round(g.h / covers * 100));
     const needTxt = `${Math.round(need / 10) * 10}mm`;
-    const At = g.spot ? `At about ${d} m (${g.spot.label.toLowerCase()})` : `At a typical ${s.label.toLowerCase()} distance (about ${d} m)`;
+    const At = g.far ? `At about ${d} m (${g.far.label.toLowerCase()}${g.spots.length > 1 ? ", your farthest spot" : ""})` : `At a typical ${s.label.toLowerCase()} distance (about ${d} m)`;
     const fills = fill >= 100 ? `a ${cm(g.h)} player is taller than the frame` : `a ${cm(g.h)} player fills about ${fill}% of it`;
     if (i.focal >= need * 2.2) add("over", `${i.focal}mm is more reach than ${d} m needs`,
       `${At}, ${i.focal}mm frames a picture only ${cm(covers)} tall: a face, not a play, and the action keeps leaving the frame. About ${needTxt} frames ${what}. Zoom back to that, or bring a ${need <= 220 ? "70-200mm" : "100-400mm"}: lighter, and at the same aperture it gathers the same light.`);
     else if (i.focal < need * 0.6) add("short", `${i.focal}mm is short for ${d} m`,
       `${At}, ${i.focal}mm frames ${cm(covers)} of height: ${fills}. About ${needTxt} would frame ${what}. Until then, crop in the edit (it costs pixels: a crop to fill keeps about ${Math.max(1, Math.round(((i.focal / need) ** 2) * (ff ? 33 : 26)))} MP)${ff ? ", or turn on the body's APS-C crop mode for 1.5x reach" : ""}, and wait for plays on your side.`);
     else add("right", `${i.focal}mm fits ${d} m`, `${At}, about ${needTxt} frames ${what}, and your ${i.focal}mm covers it, with room to zoom out for the group plays.`);
+    if (g.spots.length > 1 && g.near.dist < d) {
+      const lo = g.near.dist * H / frame;
+      add(i.focal >= need * 0.8 ? "plan" : "short", `One zoom for ${g.near.dist}–${d} m`, `From ${g.near.label.toLowerCase()} (about ${g.near.dist} m) the same frame needs about ${Math.round(lo / 10) * 10}mm; from ${g.far.label.toLowerCase()}, about ${needTxt}. A zoom that covers ${Math.round(lo / 10) * 10}–${needTxt} moves between your spots without a lens change${i.focal >= need * 0.8 ? ": yours reaches the long end." : `: yours ends at ${i.focal}mm.`}`);
+    }
     if (close < 6 && i.focal >= 400) add("plan", `The plays right in front of you (${close} m)`, `At ${close} m even the short end of a long zoom (often 100–150mm) frames only a face. The ideal setup is a second body (or a quick swap) with a 24-70mm for what happens at your feet: celebrations, the bench, the play that comes to you.`);
     // light: does the aperture fit it?
     if (S) {
@@ -431,16 +490,24 @@ const PregameRules = (() => {
       if (!ff && now > 3200) add("upgrade", "A full-frame sensor would buy about a stop", `A full-frame sensor gathers more light per picture: at ${isoTxt(now)} it shows about the grain your APS-C body shows at ${isoTxt(now / 2)}. For a season of night games, it's the second upgrade after faster glass.`);
     }
     if (V && V.nd >= 2 && i.filter !== "vnd") add("upgrade", "Video in this light wants an ND", `Daylight video at ${sh(V.t)} needs about ${Math.round(V.nd)} stops cut. A variable ND (2–6 stops) is the one accessory that makes the 180° shutter possible in sun.`);
+    if (V) {
+      if (i.rig === "gimbal" && i.focal >= 400) add("plan", "The gimbal and the long lens are two jobs", `A gimbal is made for moving shots at 16–70mm; at ${i.focal}mm it can't hide footsteps. The ideal kit: the gimbal with a 24-70 for walk-alongs and celebrations, and a monopod with a fluid head for the ${i.focal}mm shots.`);
+      else if (i.rig === "gimbal") add("right", `A gimbal fits ${i.focal <= 70 ? "your lens" : "a 70-200"}`, `Walk-and-follow shots at ${i.focal}mm stay smooth on a 3-axis gimbal${i.focal >= 200 ? ": keep the moves slow at the long end" : ""}.`);
+      else if (i.rig === "handheld" && i.focal >= 200) add("upgrade", "Long-lens video wants support", `At ${i.focal}mm handheld video shakes. A monopod with a fluid head is the cheapest upgrade for steady, panning footage; a gimbal suits the shorter lenses.`);
+      else if (i.rig === "tripod" && i.sport !== "track") add("plan", "A tripod is for the wide, fixed shot", "Great for a locked-off wide of the whole field or the scoreboard. To follow play, a monopod with a fluid head pans as smoothly and moves with you.");
+      else if (i.rig === "monopod") add("right", "A monopod fits game video", `Steady at ${i.focal}mm, quick to move, and smooth pans with a fluid head: the workhorse for sideline video.`);
+    }
     if (S && i.filter === "vnd" && !V) add("over", "The VND stays home", "For stills you control the light with the shutter: the ND only costs light and adds glass that flares under the lights.");
     // position
     const best = { soccer: "field level on the end line or the sideline between the corner and the box, on the half your team attacks",
       baseball: "the photo well on the third-base side (first-base side for a left-handed batter)", track: "the infield at the end of the home straight",
       football: "the sideline 10–15 m ahead of the line of scrimmage, the end zone in the red zone", basketball: "the baseline, to one side of the hoop" }[i.sport];
-    const back = g.spot && g.spot === Object.values(GAME[i.sport].spot)[2];  // the stands: the third spot of each sport
+    const stands = Object.values(GAME[i.sport].spot)[2];  // the stands: the third spot of each sport
+    const back = g.spots.length > 0 && g.spots.every((x) => x === stands);
     add(back ? "plan" : "right", "Where the ideal shooter stands",
       `For ${s.label.toLowerCase()}, ${best}: the action comes toward you, so you get faces.`
       + (back ? " From the stands, the tips in Tier 3 get the most out of it; ask the coach or the league about field access, it's often a yes for team parents who ask."
-        : g.spot ? " You're there, or close to it." : " Answer the optional game questions with where you can stand, and the reach above is worked out from there."));
+        : g.spots.length ? (g.spots.includes(stands) ? " Spend as much of the game as you can at your field-level spot." : " You're there, or close to it.") : " Answer the optional game questions with where you can stand, and the reach above is worked out from there."));
     const worst = out.find((x) => x.tag === "short") || out.find((x) => x.tag === "upgrade");
     const extra = out.filter((x) => x.tag === "over");
     const verdict = worst ? `The one thing that would change this game the most: ${worst.title[0].toLowerCase() + worst.title.slice(1)}.`
@@ -456,7 +523,8 @@ const PregameRules = (() => {
 
   function summary(i, L) {
     const s = SPORTS[i.sport];
-    return `${s.label} · ${MODES[i.mode].label} · ${i.sensor === "ff" ? "Full-Frame" : "APS-C"} Hybrid Body · ${APERTURES[i.aperture].label} at ${i.focal}mm · ${FRAMING[i.framing].label} · ${TIMES[i.time].label}${L.where === "sun" ? `, ${SKIES[i.sky].label.toLowerCase()}` : ""} · ${FILTERS[i.filter].label} · ${LEVELS[i.level].label}`;
+    const G = GAME[i.sport], extra = ["spot", "goal", "age"].filter((k) => i[k]).map((k) => i[k].map((v) => G[k][v].label).join(" + "));
+    return `${s.label} · ${MODES[i.mode].label} · ${i.sensor === "ff" ? "Full-Frame" : "APS-C"} Hybrid Body · ${APERTURES[i.aperture].label} at ${i.focal}mm · ${FRAMING[i.framing].label} · ${TIMES[i.time].label}${L.where === "sun" ? `, ${SKIES[i.sky].label.toLowerCase()}` : ""} · ${FILTERS[i.filter].label}${i.mode !== "stills" ? ` · ${RIGS[i.rig].label}` : ""} · ${LEVELS[i.level].label}${extra.length ? " · " + extra.join(" · ") : ""}`;
   }
 
   function hybridSplit(i, S, V, L) {
@@ -537,6 +605,15 @@ const PregameRules = (() => {
     if (i.sport === "soccer") add("tip", "Shoot toward the goal you're beside", "From the goal line or the corner, players come toward you: faces, not backs. Change ends at half time.");
     if (i.sport === "track") add("tip", "The finish is fixed", "Pre-focus on the finish line or the take-off board and wait for them to arrive: Hi+ and a fixed point beat chasing.");
     if (i.sport === "football") add("tip", "Stay ahead of the line of scrimmage", "Stand 10–15 yards downfield of the ball: the carrier runs toward you. Keep clear of the restricted area and the chains.");
+    if (V && i.rig === "gimbal") {
+      if (i.focal >= 400) add("warn", "A long lens on a gimbal", `At ${i.focal}mm every footstep and motor correction shows, and an extending zoom (most 100-400s) shifts the balance as it zooms. Pick one focal length and balance for it, or better: the gimbal with a 16-35 or 24-70 for walk-alongs, a monopod for the long shots.`);
+      else if (i.focal >= 200) add("tip", "A 70-200 on a gimbal", "It works (an internal zoom keeps the balance), but it's about 1.5 kg up front: slower, shorter moves, and a monopod for the long, static stretches.");
+      if (i.filter === "vnd") add("warn", "Balance with the VND on", "A variable ND adds weight at the front of the lens: balance and auto-tune with it fitted, or the motors strain and buzz. Turning the VND ring on a gimbal also nudges the camera: set it before the play.");
+      add("tip", "Walk like a gimbal shooter", "Bent knees, heel-to-toe, elbows in: the gimbal fixes rotation, not your up-and-down bob. For low tracking shots of feet and the ball, flip to underslung (flashlight) mode.");
+      add("tip", "Pace your arms", "Camera, lens and gimbal weigh about 2.5–3.5 kg. Between plays, rest it on its fold-out tripod or hold it at your chest: a whole game with arms out is a workout, and tired arms shake.");
+      if (i.mode === "hybrid") add("warn", "Stills from a gimbal", "Stills on a gimbal are slow to frame and a long lens doesn't fit: plan a second body for stills, or take the camera off the gimbal at the breaks.");
+    }
+    if (V && i.rig === "handheld" && i.focal >= 200) add("warn", "Long-lens video, handheld", `At ${i.focal}mm a breath shows in the picture. Brace your elbows on your chest, lean on a post, or bring a monopod: it's the cheapest steadiness there is.`);
     const order = { critical: 0, warn: 1, tip: 2 };
     return w.sort((a, b) => order[a.level] - order[b.level]);
   }
@@ -554,12 +631,18 @@ const PregameRules = (() => {
     ];
     if (L_isLights(i)) day.push({ id: "fast", text: "Pack your fastest lens: under lights it's the difference between ISO 3200 and 12800." });
     if (i.time === "8am") day.push({ id: "warmup", text: "Plan to take the bag out of the car 20 minutes early to beat condensation." });
+    if (V && i.rig === "gimbal") day.push(
+      { id: "gimbal-charge", text: "Charge the gimbal, update its firmware the day before (never at the field), and test the camera-control cable: record starts from the gimbal's button." },
+      { id: "gimbal-balance", text: "Balance the gimbal with the exact setup: lens, hood" + (i.filter !== "none" ? ", filter" : "") + ", battery and card in. Then run auto-tune." },
+      { id: "gimbal-plate", text: "Pack the quick-release plate on the camera and the tool to tighten it." });
+    if (V && (i.rig === "monopod" || i.rig === "tripod")) day.push({ id: "support", text: `Pack the ${i.rig} and its quick-release plate; set the fluid head's drag for the speed of play.` });
     if (V) day.push({ id: "audio", text: "Turn on the camera's mic and set levels: crowd noise and the whistle make a reel feel real." });
     const site = [
       { id: "burst", text: "Shoot test bursts during warmups, zoom in to 100%: are the eyes sharp?" },
       { id: "zebra", text: "Zebras and the histogram: are the " + (i.kit === "dark" ? "faces bright enough against the dark kit" : "white jerseys clipping") + "?" },
       { id: "wb", text: "Lock white balance: a custom WB off a gray card or a white jersey" + (i.time === "6pm" ? ", and again when the lights take over" : "") + "." },
       { id: "spot", text: "Pick your spot: the sun behind you, the action coming toward you." },
+      ...(V && i.rig === "gimbal" ? [{ id: "gimbal-check", text: "Check the balance after any lens or filter change; recalibrate if the horizon tilts." }] : []),
       { id: "settings", text: "Read your Tier 1 numbers off this sheet one last time." },
     ];
     return [{ title: "Day before", items: day }, { title: "On site, 15 minutes before", items: site }];
@@ -584,7 +667,7 @@ const PregameRules = (() => {
       lines.push(`## Tier ${t.id}: ${t.title} (${t.badge})`, "");
       for (const x of t.items || []) {
         lines.push(x.level ? `- **${x.level === "critical" ? "CRITICAL" : x.level === "warn" ? "Warning" : "Tip"}: ${x.title}.** ${x.text}` : `- **${x.label}: ${x.value}.** ${x.why}`);
-        if (x.not) lines.push(`  - _Why not:_ ${x.not.replace(/^Not /, "")}`);
+        if (x.not) lines.push(`  - _Why not:_ ${x.not.replace(/^Not (.)/, (_, c) => c.toUpperCase())}`);
         if (x.ties) lines.push(`  - _Works with:_ ${x.ties}`);
       }
       for (const g of t.checklist || []) {
@@ -624,7 +707,7 @@ li.critical,li.warn,li.tip{font-size:13px}.cl li{font-size:14px}input{transform:
 ${bp.tiers.map(tier).join("")}<section><h2><span>★</span>The ideal setup</h2><p class="s">${e(bp.ideal.verdict)}</p><ul>${bp.ideal.items.map((x) => `<li class="${x.tag === "short" || x.tag === "upgrade" ? "warn" : x.tag === "right" ? "tip" : ""}"><b>${e(x.label)}: ${e(x.title)}</b> ${e(x.text)}</li>`).join("")}</ul></section><p class="s" style="margin-top:18px">Pregame · VS Digital Pro</p></body></html>`;
   }
 
-  return { GAME, GAME_QS, MODES, SPORTS, APERTURES, FOCALS, FRAMING, KITS, TIMES, SKIES, FILTERS, LEVELS, DEFAULTS,
+  return { GAME, GAME_QS, RIGS, MODES, SPORTS, APERTURES, FOCALS, FRAMING, KITS, TIMES, SKIES, FILTERS, LEVELS, DEFAULTS,
     normalize, build, name, markdown, cheatSheet, isoFor, ndStops, depth, sh, fn, isoTxt, cm, near, ISOS, STOPS, SHUTTERS };
 })();
 if (typeof module !== "undefined") module.exports = PregameRules;
