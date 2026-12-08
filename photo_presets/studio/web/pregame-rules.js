@@ -123,11 +123,14 @@ const PregameRules = (() => {
   // How the camera is held for video (stills ignore it)
   const RIGS = { handheld: { label: "Handheld", sub: "In-body stabilization does the work" }, monopod: { label: "Monopod", sub: "With a fluid or tilt head" },
     tripod: { label: "Tripod", sub: "Fluid head, locked-off or panning" }, gimbal: { label: "3-axis gimbal", sub: "A motorized handheld stabilizer" } };
+  // What the lens was made for (optional: unanswered, it matches the body). An APS-C lens on a full-frame body only
+  // lights the middle of the sensor: the body switches to APS-C crop, and everything is worked out as APS-C.
+  const LENSES = { ff: { label: "Full-frame lenses", sub: "Cover the whole sensor" }, apsc: { label: "APS-C lenses", sub: "Smaller and lighter: a smaller image circle" } };
   const LEVELS = { beginner: { label: "Beginner", sub: "Auto ISO safety nets, fewer things to set" },
     advanced: { label: "Advanced", sub: "Full manual, recall banks, picture profiles" } };
 
   const DEFAULTS = { mode: "stills", sport: "soccer", sensor: "ff", aperture: 2.8, focal: 400, framing: "single", kit: "light",
-    time: "4pm", sky: "clear", filter: "none", rig: "handheld", level: "beginner" };
+    time: "4pm", sky: "clear", filter: "none", level: "beginner" };
 
   // Light, in EV at ISO 100 -------------------------------------------------------------------------
   const EV = {
@@ -166,7 +169,8 @@ const PregameRules = (() => {
     if (i.time === "night") i.sky = "lights";
     else if (i.sky === "lights" && i.time !== "6pm") i.sky = "clear";
     if (i.time === "6pm" && i.sky === "lights") i.sky = "clear";
-    if (!RIGS[i.rig]) i.rig = "handheld";
+    if (i.rig != null && !RIGS[i.rig]) delete i.rig;  // optional: unanswered means handheld
+    if (i.lens != null && !LENSES[i.lens]) delete i.lens;  // optional: unanswered means it matches the body
     for (const k of Object.keys(GAME_QS)) {
       const v = [...new Set((Array.isArray(i[k]) ? i[k] : i[k] != null ? [i[k]] : []).filter((x) => GAME[i.sport][k][x]))];
       if (v.length) i[k] = v; else delete i[k];
@@ -288,6 +292,12 @@ const PregameRules = (() => {
   // The blueprint ----------------------------------------------------------------------------------
   function build(answers) {
     const i = normalize(answers);
+    // the optional answers, filled in (and remembered as assumed); an APS-C lens puts a full-frame body in crop mode
+    i.assumed = { rig: !i.rig, lens: !i.lens };
+    i.rig = i.rig || "handheld";
+    i.body = i.sensor;
+    i.crop = i.sensor === "ff" && i.lens === "apsc";
+    if (i.crop) i.sensor = "apsc";
     const s = SPORTS[i.sport], L = light(i), adv = i.level === "advanced", ff = i.sensor === "ff";
     const doStills = i.mode !== "video", doVideo = i.mode !== "stills";
     const tiers = [];
@@ -489,6 +499,8 @@ const PregameRules = (() => {
       } else add("right", `${fn(i.aperture)} handles this light`, `${sh(t)} at ${fn(i.aperture)} lands at ${isoTxt(now)}${L.end < L.start ? " at the darkest part of the game" : ""}: clean on ${ff ? "a Full-Frame" : "an APS-C"} Hybrid Body.`);
       if (!ff && now > 3200) add("upgrade", "A full-frame sensor would buy about a stop", `A full-frame sensor gathers more light per picture: at ${isoTxt(now)} it shows about the grain your APS-C body shows at ${isoTxt(now / 2)}. For a season of night games, it's the second upgrade after faster glass.`);
     }
+    if (i.crop) add("upgrade", "A full-frame lens would use your whole sensor", "With a full-frame lens the body shoots its full resolution (about 33 MP instead of 14) and gathers about a stop more light per picture: the same ISO looks a stop cleaner. You give up the free 1.5x reach of the crop.");
+    else if (i.body === "apsc" && i.lens === "ff") add("right", "Full-frame lenses on an APS-C body", `They cover the sensor with room to spare (often sharpest in the middle, where you use them), your ${i.focal}mm frames like ${Math.round(i.focal * 1.5)}mm, and they move with you to a full-frame body later.`);
     if (V && V.nd >= 2 && i.filter !== "vnd") add("upgrade", "Video in this light wants an ND", `Daylight video at ${sh(V.t)} needs about ${Math.round(V.nd)} stops cut. A variable ND (2–6 stops) is the one accessory that makes the 180° shutter possible in sun.`);
     if (V) {
       if (i.rig === "gimbal" && i.focal >= 400) add("plan", "The gimbal and the long lens are two jobs", `A gimbal is made for moving shots at 16–70mm; at ${i.focal}mm it can't hide footsteps. The ideal kit: the gimbal with a 24-70 for walk-alongs and celebrations, and a monopod with a fluid head for the ${i.focal}mm shots.`);
@@ -524,7 +536,8 @@ const PregameRules = (() => {
   function summary(i, L) {
     const s = SPORTS[i.sport];
     const G = GAME[i.sport], extra = ["spot", "goal", "age"].filter((k) => i[k]).map((k) => i[k].map((v) => G[k][v].label).join(" + "));
-    return `${s.label} · ${MODES[i.mode].label} · ${i.sensor === "ff" ? "Full-Frame" : "APS-C"} Hybrid Body · ${APERTURES[i.aperture].label} at ${i.focal}mm · ${FRAMING[i.framing].label} · ${TIMES[i.time].label}${L.where === "sun" ? `, ${SKIES[i.sky].label.toLowerCase()}` : ""} · ${FILTERS[i.filter].label}${i.mode !== "stills" ? ` · ${RIGS[i.rig].label}` : ""} · ${LEVELS[i.level].label}${extra.length ? " · " + extra.join(" · ") : ""}`;
+    const body = (i.body || i.sensor) === "ff" ? "Full-Frame" : "APS-C";
+    return `${s.label} · ${MODES[i.mode].label} · ${body} Hybrid Body${i.crop ? " with an APS-C lens (crop mode)" : ""} · ${APERTURES[i.aperture].label} at ${i.focal}mm · ${FRAMING[i.framing].label} · ${TIMES[i.time].label}${L.where === "sun" ? `, ${SKIES[i.sky].label.toLowerCase()}` : ""} · ${FILTERS[i.filter].label}${i.mode !== "stills" ? ` · ${RIGS[i.rig || "handheld"].label}${i.assumed?.rig ? " (assumed)" : ""}` : ""} · ${LEVELS[i.level].label}${extra.length ? " · " + extra.join(" · ") : ""}`;
   }
 
   function hybridSplit(i, S, V, L) {
@@ -600,6 +613,7 @@ const PregameRules = (() => {
     if (doVideoNoND(i, V)) {
       add("critical", "No ND in bright light", `Without an ND, the 180° shutter (${sh(V.t)}) is ${Math.round(V.nd)} stops too bright at ${fn(V.n)}. Either buy a VND before the game or shoot video at f/11+ (no background blur) or a fast shutter (choppy motion).`);
     }
+    if (i.crop) add("warn", "An APS-C lens on a full-frame body", `The lens only lights the middle of the sensor, so the body shoots in APS-C crop mode: about 14 MP from a 33 MP sensor${V ? " (video in Super 35 crop, still sharp 4K on most bodies)" : ""}, with APS-C noise and the 1.5x reach. Everything on this page is worked out that way. Check that crop mode is set to Auto, or the corners go black.`);
     if (!ff) add("tip", "APS-C reach", `Your ${i.focal}mm frames like ${Math.round(i.focal * 1.5)}mm on full frame: a real advantage from the sideline. The flip side: about a stop less clean ISO, so keep the max a stop lower.`);
     if (i.sport === "baseball") add("tip", "Know where the play goes", "Pre-focus on the base the runner is heading to, and frame the shortstop/second base for double plays. Through the pitcher's delivery, the batter's face is your shot, not the pitcher's back.");
     if (i.sport === "soccer") add("tip", "Shoot toward the goal you're beside", "From the goal line or the corner, players come toward you: faces, not backs. Change ends at half time.");
@@ -707,7 +721,7 @@ li.critical,li.warn,li.tip{font-size:13px}.cl li{font-size:14px}input{transform:
 ${bp.tiers.map(tier).join("")}<section><h2><span>★</span>The ideal setup</h2><p class="s">${e(bp.ideal.verdict)}</p><ul>${bp.ideal.items.map((x) => `<li class="${x.tag === "short" || x.tag === "upgrade" ? "warn" : x.tag === "right" ? "tip" : ""}"><b>${e(x.label)}: ${e(x.title)}</b> ${e(x.text)}</li>`).join("")}</ul></section><p class="s" style="margin-top:18px">Pregame · VS Digital Pro</p></body></html>`;
   }
 
-  return { GAME, GAME_QS, RIGS, MODES, SPORTS, APERTURES, FOCALS, FRAMING, KITS, TIMES, SKIES, FILTERS, LEVELS, DEFAULTS,
+  return { GAME, GAME_QS, RIGS, LENSES, MODES, SPORTS, APERTURES, FOCALS, FRAMING, KITS, TIMES, SKIES, FILTERS, LEVELS, DEFAULTS,
     normalize, build, name, markdown, cheatSheet, isoFor, ndStops, depth, sh, fn, isoTxt, cm, near, ISOS, STOPS, SHUTTERS };
 })();
 if (typeof module !== "undefined") module.exports = PregameRules;

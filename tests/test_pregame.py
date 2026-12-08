@@ -43,7 +43,15 @@ for (const focal of [70, 200, 400, 600]) for (const filter of Object.keys(R.FILT
 const gim = R.build({ mode: "video", rig: "gimbal", focal: 400 }), still = R.build({ mode: "stills", rig: "gimbal" });
 const rigs = { gimStab: gim.tiers[0].items.find((x) => x.label === "Stabilization").value, gimMode: gim.tiers[1].items.some((x) => x.label === "Gimbal mode"),
   gimWarn: gim.tiers[2].items.some((x) => x.title === "A long lens on a gimbal"), stillRig: JSON.stringify(still).includes("Stabilization"),
-  badRig: R.normalize({ rig: "drone" }).rig };
+  badRig: R.normalize({ rig: "drone" }).rig ?? null, noRig: R.build({ mode: "video" }).summary.includes("Handheld (assumed)"),
+  cropIso: R.build({ sensor: "ff", lens: "apsc", time: "night" }).numbers.stills.comfy, ffIso: R.build({ sensor: "ff", time: "night" }).numbers.stills.comfy,
+  cropWarn: R.build({ sensor: "ff", lens: "apsc" }).tiers[2].items.some((x) => x.title === "An APS-C lens on a full-frame body") };
+for (const sensor of ["ff", "apsc"]) for (const lens of [null, "ff", "apsc"]) for (const mode of Object.keys(R.MODES)) for (const sport of Object.keys(R.SPORTS))
+for (const focal of [70, 200, 400, 600]) for (const time of Object.keys(R.TIMES)) {
+  const a = { sensor, mode, sport, focal, time }; if (lens) a.lens = lens;
+  const bp = R.build(a); n++;
+  if (/NaN|undefined|Infinity|Sony|a7 ?IV|a6600|S-Log/i.test(JSON.stringify(bp) + R.markdown(bp) + R.cheatSheet(bp) + JSON.stringify(L.TERMS.map((t) => L.explain(t.id, bp))))) bad.push([sensor, lens, mode, sport, focal, time]);
+}
 const kids = R.build({ sport: "soccer", age: "kids", time: "night" }), pros = R.build({ sport: "soccer", age: "adults", time: "night" });
 const tags = (a) => R.build(a).ideal.items.map((x) => x.tag);
 const extra = { kidsT: kids.numbers.stills.t, prosT: pros.numbers.stills.t, wrongSport: R.normalize({ sport: "soccer", spot: "baseline" }).spot ?? null,
@@ -74,7 +82,9 @@ def test_engine_every_combination(tmp_path):
     assert out["kidsT"] > out["prosT"]  # kids are slower: a slower shutter floor (less ISO at night)
     assert out["wrongSport"] is None  # an answer from another sport is dropped
     assert out["gimStab"].startswith("In-body: Off") and out["gimMode"] and out["gimWarn"]  # a gimbal: its own settings and warnings
-    assert out["stillRig"] is False and out["badRig"] == "handheld"  # stills ignore the support; unknown answers fall back
+    assert out["stillRig"] is False and out["badRig"] is None and out["noRig"]  # optional: unanswered is handheld, and says so
+    assert out["cropIso"] < out["ffIso"] and out["cropWarn"]  # an APS-C lens on full frame: crop mode, APS-C limits
+    assert out["stillRig"] is False  # stills ignore the support; unknown answers fall back
     assert out["oldSingle"] == ["stands"] and out["mixed"] == ["stands"]  # a saved single answer still reads; strays and repeats go
     assert out["contactT"] < out["basesT"]  # the fastest shot picked sets the shutter
     assert out["twoSpots"].count("short") == 2  # reach at the farthest spot, and one zoom across both

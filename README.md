@@ -494,7 +494,8 @@ picture, and plain rules.
 The same checks run from Terminal in the clip-analyzer project.
 
 **Pregame tab** (before the game): seven questions (capture mode; sport; sensor, widest
-aperture and longest focal length; framing and team colors; time and sky; filter, and for video what holds
+aperture and longest focal length, and optionally what the lenses are made for (an APS-C lens on a full-frame
+body puts it in crop mode, and everything is worked out that way); framing and team colors; time and sky; filter, and for video (optional) what holds
 the camera (handheld, monopod, tripod or a 3-axis gimbal: it sets the stabilization, and a gimbal gets its mode,
 follow speed and balance, its own warnings for long lenses, a VND and hybrid stills, a checklist and a place in
 the ideal setup); experience), and three
@@ -515,6 +516,8 @@ standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,
   ND…) for a plain explanation, a picture of it, what it means with this game's numbers and something to
   try; **Glossary** lists them all. **Your numbers on the exposure triangle** trades stops live (ISO, motion,
   sharp zone, grain); **Test yourself** asks three questions built from the blueprint.
+- **Clear answers** (in the questions) and **Start over** (on the blueprint) begin again from question 1, with Undo.
+  The **Stops Lab** card on the left opens the Lab on one of your evaluated photos.
 - **Playbooks** on the left: Save (named `Sport_Mode_Time_Weather_Date`, renamable), open, duplicate,
   delete (Undo). Kept in `pregame.json` in the settings folder.
 - **Export**: the sideline cheat sheet as phone-screen pictures (1290 x 2796, cut between lines; made with
