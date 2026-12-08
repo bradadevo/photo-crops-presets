@@ -519,6 +519,11 @@ standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,
 - Nothing is pre-answered: each required question waits for a choice, and the blueprint is never built from
   answers nobody gave. The blueprint opens short (each setting and its value); tap one for why, or switch on
   **Show every why**. Your numbers on the exposure triangle and the quiz are under **Practice** at the end.
+- **Read the lights** (night, dusk and indoor games): a 30-second check at the field. One Auto ISO reading at a
+  set shutter and aperture grades the lights (bright, good, typical, dim, poor), with what to change for each;
+  then how even they are, whether they flicker, and what color. **If your photos look like this**: what you see
+  on the back of the camera (bands, flicker, grain, smeared players, orange skin, halos…), why, and the fix.
+  Both are in the Markdown, and the lights table and fixes are on the phone cheat sheet.
 - **Clear answers** (in the questions) and **Start over** (on the blueprint) begin again from question 1, with Undo.
   The **Stops Lab** card on the left opens the Lab on one of your evaluated photos.
 - **Playbooks** on the left: Save (named `Sport_Mode_Time_Weather_Date`, renamable), open, duplicate,

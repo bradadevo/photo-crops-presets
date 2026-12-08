@@ -256,9 +256,15 @@ function renderPgBlueprint(main) {
             <button role="menuitem" data-x="md">Markdown and JSON<small>Into ~/Documents/Pregame</small></button></div></div>
         <button class="btn primary" id="pg-save">${icon("save")} ${pg.id && !pg.dirty ? "Saved" : "Save"}</button></div></header>
     <div class="pg-big">${bp.big.map((b) => `<div><small>${esc(b.k)}</small><b>${esc(b.v)}</b></div>`).join("")}</div>
-    <div class="pg-bar"><p class="pg-hint">${icon("info")} Tap a setting to see why it was chosen. Tap any photography term for its meaning with your numbers.</p>
+    <div class="pg-bar"><p class="pg-hint">${icon("info")} Tap a setting to see why it was chosen. Tap a <span class="pg-term-eg">yellow term</span> for its meaning with your numbers.</p>
       <label class="pg-switch"><input type="checkbox" id="pg-whyall" ${pg.whyAll ? "checked" : ""}><span></span> Show every why</label></div>
     ${tiers}
+    ${bp.lights ? `<section class="pg-tier pg-lights">${head("☾", "Read the lights when you arrive", `A 30-second check that grades the lights and tells you what to change. This plan expects ${bp.lights.expect.toLowerCase()} lights.`, "At the field", "moon")}
+      <ol class="pg-steps">${bp.lights.steps.map((x, k) => `<li><span>${k + 1}</span><div><b>${esc(x.title)}</b><p>${pgLinked(x.text)}</p></div></li>`).join("")}</ol>
+      <div class="pg-grades"><div class="pg-gh"><span>The camera picks</span><span>Lights</span><span>What to do</span></div>
+        ${bp.lights.grades.map((g) => `<div class="pg-grade${g.now ? " now" : ""}"><b>${esc(g.reading)}</b><span><i class="g-${g.id}"></i>${esc(g.label)}${g.now ? ` <em>expected</em>` : ""}<small>${esc(g.like)}</small></span><p>${pgLinked(g.plan)}</p></div>`).join("")}</div></section>` : ""}
+    <section class="pg-tier pg-fixes">${head("?", "If your photos look like this", "What you see on the back of the camera, why it happens, and the fix.", "", "q")}
+      <div class="pg-alerts">${bp.fixes.map((x) => `<details class="pg-alert is-fix"${open}><summary><span class="lv">You see</span><b>${esc(x.look)}</b><i class="pg-chev" data-i="chev"></i></summary><div class="pg-body"><p><b class="why">Why:</b> ${pgLinked(x.why)}</p><p class="fix"><b>Fix:</b> ${pgLinked(x.fix)}</p></div></details>`).join("")}</div></section>
     <section class="pg-tier pg-ideal">${head("★", "The ideal setup for this game", "Your kit, your spot and the light, against what this game really needs.", "", "star")}
       <p class="pg-verdict">${pgLinked(bp.ideal.verdict)}</p>
       <div class="pg-alerts">${bp.ideal.items.map((x) => `<details class="pg-alert is-${x.tag}"${open}><summary><span class="lv">${esc(x.label)}</span><b>${esc(x.title)}</b><i class="pg-chev" data-i="chev"></i></summary><div class="pg-body"><p>${pgLinked(x.text)}</p></div></details>`).join("")}</div>

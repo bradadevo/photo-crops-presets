@@ -151,7 +151,9 @@ const PregameRules = (() => {
   const near = (list, x) => list.reduce((a, b) => Math.abs(log2(b / x)) < Math.abs(log2(a / x)) ? b : a);
   const stopUp = (n) => STOPS.find((s) => s >= n - 0.05) ?? STOPS[STOPS.length - 1];
   const sh = (t) => `1/${near(SHUTTERS, 1 / t)}s`;
-  const shF = (fps) => `1/${fps * 2}s (variable shutter)`;  // in step with 60 Hz lights: 1/120, 1/240
+  // LEDs on 60 Hz power pulse 120 times a second: a shutter open a whole number of pulses (1/120, 1/60) sees the
+  // same light in every row and frame. 1/240 (half a pulse) bands, so 120p under lights uses 1/120 (360°).
+  const shF = () => `1/120s (variable shutter)`;
   const fn = (n) => `f/${n}`;
   const isoTxt = (i) => `ISO ${near(ISOS, i).toLocaleString("en-US")}`;
   const ev = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toFixed(1) + " EV";
@@ -194,6 +196,96 @@ const PregameRules = (() => {
     const sport = { soccer: "Soccer", baseball: "Baseball", track: "Track", football: "Football", basketball: "Basketball" }[i.sport];
     const weather = i.time === "indoor" || i.time === "night" ? "Lights" : SKIES[i.sky].tag;
     return [sport, MODES[i.mode].short, TIMES[i.time].tag, weather, d].join("_");
+  }
+
+  // Read the lights: a 30-second check at the field, and what to change for how good they turn out to be ----------
+  // Grades in EV at ISO 100 (checked against real youth games: club fields EV 5.6-6.6, a gym 7.3-7.7).
+  const GRADES = [
+    { id: "bright", label: "Bright", ev: 8, mid: 8.5, like: "a lit college or high-school stadium" },
+    { id: "good", label: "Good", ev: 7, mid: 7.5, like: "a good gym, a newer LED field" },
+    { id: "typical", label: "Typical", ev: 6, mid: 6.5, like: "most club and youth fields" },
+    { id: "dim", label: "Dim", ev: 5, mid: 5.5, like: "older lights, or the far end of the field" },
+    { id: "poor", label: "Poor", ev: -99, mid: 4.5, like: "a few poles, a practice field" }];
+  function lightsCheck(i, L, S, V) {
+    if (L.where === "sun" && i.time !== "6pm") return null;
+    const n0 = i.aperture, tT = V && !S ? 1 / 120 : 1 / 1000;  // the test: your widest aperture at a set shutter, Auto ISO
+    const read = (ev) => near(ISOS, isoFor(n0, tT, ev));
+    const floor = floorOf(i), comfy = (i.sensor === "ff" ? 6400 : 3200), ceiling = comfy * 2;
+    const grades = GRADES.map((g, k) => {
+      const lo = k ? read(GRADES[k - 1].ev) : null, hi = g.ev > -50 ? read(g.ev) : null;
+      const reading = k === 0 ? `ISO ${hi.toLocaleString("en-US")} or lower` : hi ? `ISO ${lo.toLocaleString("en-US")}–${hi.toLocaleString("en-US")}` : `Over ISO ${lo.toLocaleString("en-US")}`;
+      let plan;
+      if (S) {
+        const iso = isoFor(n0, floor, g.mid);
+        if (iso <= comfy) plan = `${sh(floor)} at ${fn(n0)} needs about ${isoTxt(iso)}: clean. Keep the plan.`;
+        else if (iso <= ceiling * 1.12) plan = `${sh(floor)} at ${fn(n0)} needs about ${isoTxt(iso)}: grain shows at full size. Keep the shutter and denoise afterwards: grain can be cleaned, blur can't.`;
+        else {
+          const t2 = 1 / near(SHUTTERS, 1 / (floor * iso / ceiling));
+          plan = `${sh(floor)} would need about ${isoTxt(iso)}. Cap ISO at ${ceiling.toLocaleString("en-US")} and drop to ${sh(t2)}: shoot the peaks (the top of a jump, the plant before a kick), when players move least. Or keep ${sh(floor)} at the higher ISO and denoise.`;
+        }
+      }
+      if (V) {
+        const vi = isoFor(V.n, 1 / 120, g.mid);
+        plan = (plan ? plan + " " : "") + `Video at 1/120, ${fn(V.n)}: about ${isoTxt(vi)}${vi > ceiling ? " (noisy: denoise in the edit, or keep the clips short and wide)" : ""}.`;
+      }
+      return { ...g, reading, plan, now: L.end >= g.ev && (k === 0 || L.end < GRADES[k - 1].ev) };
+    });
+    const steps = [
+      { title: "How bright", text: `In M: ${sh(tT)}, ${fn(n0)}, Auto ISO. Aim where most of the play happens and half-press: the ISO the camera picks grades the lights (the table below). This plan expects about ${isoTxt(isoFor(n0, tT, L.end))}.` },
+      { title: "How even", text: "Read the ISO again at the near sideline, midfield and the far corner. If it doubles (a stop) anywhere, the lights are patchy: keep the shutter locked and let Auto ISO climb in the dark corner, and expect grain there, not blur." },
+      { title: "Do they flicker", text: "Anti-flicker off for a moment: a 10-frame burst at 1/2000 of a white jersey or the goal. Flick through: bands across the frame, or frames that jump brighter, darker or change color, mean the lights pulse. Turn anti-flicker back on and use the mechanical shutter. (Most new LED fields are clean; older lights rarely are.)" },
+      { title: "What color", text: "One frame of a white jersey on auto white balance: if it comes out orange, green or magenta, set a custom white balance off a white card or jersey under the lights (LEDs usually land near 5000–5600 K, older lights near 4000 K and greenish)." }];
+    return { steps, grades, expect: grades.find((g) => g.now)?.label || "" };
+  }
+
+  /** "If your photos look like this": what you see, why it happens, and the fix, for this game. */
+  function troubleshoot(i, L, S, V) {
+    const night = L.where !== "sun" || i.time === "6pm", floor = floorOf(i), comfy = i.sensor === "ff" ? 6400 : 3200;
+    const out = [];
+    const add = (when, look, why, fix) => { if (when) out.push({ look, why, fix }); };
+    add(night, "Dark bands across the frame",
+      "The lights pulse 120 times a second (on 60 Hz power). A shutter faster than one pulse, or an electronic shutter that reads the sensor top to bottom, catches the bright and dark of the pulse in different rows.",
+      `Mechanical shutter and anti-flicker on for stills. If bands remain above 1/2000, come down to 1/1000.${V ? " For video set exactly 1/120 or 1/60 with the variable shutter; nudge it a hair (1/119.8…) until the bands hold still." : ""}`);
+    add(night && S, "A burst flickers: frames brighter, darker or a different color",
+      "Each frame caught the lights at a different point of their pulse, and older lights change color through it too.",
+      "Anti-flicker on (it waits for the brightest moment). Set a custom white balance so the color stops wandering, and when you cull, keep the frames that match.");
+    add(night && V, "Video pulses brighter and darker, or the color breathes",
+      "Auto ISO or auto exposure chasing the lights' pulse, or a shutter out of step with it.",
+      `Lock it: manual ISO, 1/120, ${fn(V?.n || i.aperture)}, a fixed white balance in Kelvin. Nothing on auto under lights.`);
+    add(true, "Grainy, blotchy shadows",
+      night ? "The frame was too dark and was brightened afterwards: lifting a dark RAW adds more noise than the same ISO in the camera would have." : "A high ISO, or a dark frame brightened afterwards.",
+      `Expose right in the camera: raise the ISO rather than brightening later (up to about ISO ${comfy.toLocaleString("en-US")} is clean on your body). Then an AI denoiser on the RAW cleans up to two stops more.`);
+    add(true, "The player is smeared but the background is sharp",
+      "The shutter was too slow for how fast they moved.",
+      `Back to ${sh(floor)} or faster. Set Auto ISO's minimum shutter to ${sh(floor)} so the camera raises ISO before it slows down.`);
+    add(true, "The background is sharp but the face is soft",
+      "Focus landed behind the player: a big focus area picked the higher-contrast background.",
+      "A smaller tracking area on the player, Eye AF on, and start tracking before the play reaches them. Evaluate shows where the focus landed.");
+    add(true, "Nothing is quite sharp, not even the background",
+      night ? "In the dark, autofocus hunts and the slower shutter shows the camera's own shake." : "Camera shake, or focus that never locked.",
+      `Keep the shutter at 1/${Math.max(2 * i.focal, 500)} or faster at ${i.focal}mm, stabilization on${night ? ", and start tracking a beat earlier: AF is slower under lights" : ""}.`);
+    add(night, "Skin looks orange, green or magenta",
+      "Auto white balance guesses under stadium light, and mixed lights (LED and older lamps) pull it different ways.",
+      "Custom white balance off a white card or jersey under the lights, or a fixed Kelvin (try 5000–5600 K for LEDs). Shoot RAW so it can be fixed exactly in the edit.");
+    add(night && i.filter !== "none", "Halos, ghost spots or streaks around the lights",
+      "Your filter reflects the bright lamps back into the lens.",
+      "Take the filter off for night games (keep it in your pocket), and use the lens hood.");
+    add(true, "White jerseys blown out, with no folds or logos",
+      night ? "The lights are strongest from above and the white fabric is the brightest thing in the frame." : "The meter averaged the frame and let the brightest thing clip.",
+      "Zebras on: pull exposure down until the jerseys stop striping. A white that clipped is gone; a face a little dark lifts cleanly.");
+    add(night || i.time === "noon", "Faces dark under caps and helmets, eye sockets in shadow",
+      night ? "Stadium light comes from high poles, straight down onto the brim." : "The midday sun is overhead: the brim shades the eyes.",
+      "Wait for the moment they look up (a celebration, the catch, the high five), shoot from lower, and allow +0.3 to +0.7 when the face is what matters.");
+    add(night, "Shots look dark on the camera screen but fine on the computer (or the other way round)",
+      "At night the screen looks brighter to your eyes, and its brightness may be set to automatic.",
+      "Trust the histogram and the zebras, not the screen: set the screen's brightness to manual (the middle) before the game.");
+    add(!night, "Hazy, washed-out pictures with low contrast",
+      "Sun hitting the front of the lens (flare).",
+      "Lens hood on, the sun behind you or to the side, and move along the sideline rather than shooting into it.");
+    add(V, "Fast pans make verticals lean, a bat or a club bends",
+      "Rolling shutter: the sensor is read top to bottom, and things move while it reads.",
+      "Smoother, slower pans; follow the player rather than whipping to them. Many bodies read faster in a crop mode.");
+    return out;
   }
 
   // Tier 1: exposure and motion --------------------------------------------------------------------
@@ -281,7 +373,7 @@ const PregameRules = (() => {
     const fps = slow ? 120 : 60;
     const t = 1 / (fps * 2);
     const flicker = L.where !== "sun" || i.time === "6pm";
-    const tFlicker = fps === 120 ? 1 / 240 : 1 / 120;  // (60 Hz mains: shutter in multiples of 1/120 stays clean)
+    const tFlicker = 1 / 120;  // (60 Hz mains: shutter in multiples of 1/120 stays clean; 1/240 doesn't)
     const highDR = L.where === "sun" && (i.sky === "clear" || i.sky === "mixed") && i.time !== "6pm";
     const log = adv && highDR;
     const base = log ? 800 : 100;
@@ -332,12 +424,12 @@ const PregameRules = (() => {
     }
     if (doVideo) {
       V = video(i, L);
-      if (!doStills) big.push({ k: "Frame rate", v: `4K ${V.fps}p` }, { k: "Shutter", v: V.flicker && L.where !== "sun" ? `1/${V.fps * 2}s` : sh(V.t) }, { k: "Aperture", v: fn(V.n) });
+      if (!doStills) big.push({ k: "Frame rate", v: `4K ${V.fps}p` }, { k: "Shutter", v: V.flicker && L.where !== "sun" ? "1/120s" : sh(V.t) }, { k: "Aperture", v: fn(V.n) });
       big.push({ k: "ND", v: V.nd >= 0.7 ? `${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : "None" });
       t1.push({ label: "Frame rate", value: `4K ${V.fps}p`,
         why: V.slow ? "120p plays back at a quarter speed in a 30p edit: slow-motion goals and finishes. Many hybrid bodies crop the frame (about 1.5x) and soften the picture at 4K 120p: check yours in the backyard, and drop to 4K 60p if it does." : "60p is smooth for fast play and still gives 2x slow motion in a 30p reel." });
       t1.push({ label: "Shutter (180° rule)", value: V.flicker ? (L.where === "sun" ? `${sh(V.t)} in daylight, ${shF(V.fps)} under the lights` : shF(V.fps)) : sh(V.t),
-        why: `Twice the frame rate gives natural motion blur: faster looks choppy and staccato, slower smears.` + (V.flicker ? ` Under LED lights on 60 Hz power (the US), set the variable shutter to exactly 1/${V.fps * 2} instead of ${sh(V.t)}: it's in step with the lights' pulse, so no rolling bands.` : "") });
+        why: `Twice the frame rate gives natural motion blur: faster looks choppy and staccato, slower smears.` + (V.flicker ? ` Under LED lights on 60 Hz power (the US), set the variable shutter to exactly 1/120${V.fps === 120 ? " (at 120p that's a 360° shutter: a touch smoother motion, but 1/240 would band)" : ` instead of ${sh(V.t)}`}: the lights pulse 120 times a second, and 1/120 sees one whole pulse in every frame, so no rolling bands. (On 50 Hz power, outside the Americas: 1/100.)` : "") });
       t1.push({ label: "ND filter", value: V.nd >= 0.7 ? `About ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"} (ND${2 ** Math.round(V.nd)})` : "Not needed",
         why: V.nd >= 0.7
           ? `To hold ${sh(V.t)} at ${fn(V.n)} and ISO ${V.base} in ${lightName(i, L)}, the light has to come down ${V.nd.toFixed(1)} stops.` + (i.filter === "vnd" ? (V.nd > 6 ? " That's past the clean range of most variable NDs (about 6 stops before the X pattern): stop down to f/5.6 to cut 1–2 stops instead." : " Your VND covers it.") : " Without an ND, you'd need a very fast shutter (choppy, staccato motion) or f/11 and more (no background blur). A variable ND is the fix.")
@@ -399,7 +491,8 @@ const PregameRules = (() => {
     // Tier 4: readiness
     tiers.push({ id: 4, title: "Day-before & warmup", badge: "Checklist", checklist: checklist(i, S, V) });
 
-    return { inputs: i, name: name(i), big, tiers, light: L, numbers: { stills: S, video: V }, summary: summary(i, L), ideal: ideal(i, L, S, V) };
+    return { inputs: i, name: name(i), big, tiers, light: L, numbers: { stills: S, video: V }, summary: summary(i, L), ideal: ideal(i, L, S, V),
+      lights: lightsCheck(i, L, S, V), fixes: troubleshoot(i, L, S, V) };
   }
 
   // Why not the alternative, and how each setting leans on the others: one line each, with this game's numbers ----
@@ -549,7 +642,7 @@ const PregameRules = (() => {
       : i.framing === "single"
         ? `the group version: ${S ? fn(Math.max(S.n, 5.6)) : "f/5.6"}, Zone, for when the play bunches up`
         : `the isolation version: ${fn(i.aperture)}, Expanded Flexible Spot, for the one-on-ones`;
-    const three = V ? `4K ${V.fps}p, ${V.flicker && L.where !== "sun" ? `1/${V.fps * 2}s` : sh(V.t)}, ${fn(V.n)}${V.nd >= 0.7 ? `, ND about ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : ""}` : "";
+    const three = V ? `4K ${V.fps}p, ${V.flicker && L.where !== "sun" ? "1/120s" : sh(V.t)}, ${fn(V.n)}${V.nd >= 0.7 ? `, ND about ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : ""}` : "";
     return `Slot 1: ${one}. Slot 2: ${two}. Slot 3 (or the movie position): ${three}. Register each in the camera's memory (MR) slots: switching is one turn of the dial, about half a second, and video settings stay separate from stills, so the 180° shutter never leaks into your stills.`;
   }
 
@@ -559,7 +652,7 @@ const PregameRules = (() => {
     if (i.time === "6pm") {
       add("critical", "The light falls off a cliff", `From golden hour to dusk you lose 2–3 stops in about 30 minutes${S ? `: Auto ISO climbs from about ${isoTxt(Math.max(100, S.iso))} to ${isoTxt(S.isoEnd)}` : ""}. Check the ISO every few minutes; switch to your lights slot (2) the moment the stadium lights carry the field.`);
       add("warn", "Two kinds of light at once", "Warm, low sidelight from the sun mixes with cool LED from the towers. Faces go orange on one side and blue on the other for 15–20 minutes. Shoot the side of the field where one light wins.");
-      add("warn", "Flicker and banding", "When the LEDs come on: anti-flicker on, mechanical shutter for stills" + (V ? `, exactly 1/${V.fps * 2} for video` : "") + ". A shutter out of step with 60 Hz lights paints dark bands through the frame.");
+      add("warn", "Flicker and banding", "When the LEDs come on: anti-flicker on, mechanical shutter for stills" + (V ? ", exactly 1/120 for video" : "") + ". A shutter out of step with 60 Hz lights paints dark bands through the frame.");
       add("tip", "Lock the white balance", "Auto WB swings between frames as the sky changes, and a burst won't match. Use 5500K in sun, then about 4000–4500K (older lights) or 5000–5600K (LED) under the towers: or set a custom WB off a white jersey once the lights take over.");
     }
     if (i.time === "8am") {
@@ -693,6 +786,16 @@ const PregameRules = (() => {
       }
       lines.push("");
     }
+    if (bp.lights) {
+      lines.push("## Read the lights (when you arrive)", "");
+      for (const x of bp.lights.steps) lines.push(`- **${x.title}.** ${x.text}`);
+      lines.push("", "| The camera picks | Lights | Like | What to do |", "|---|---|---|---|");
+      for (const g of bp.lights.grades) lines.push(`| ${g.reading} | ${g.label}${g.now ? " (expected)" : ""} | ${g.like} | ${g.plan} |`);
+      lines.push("");
+    }
+    lines.push("## If your photos look like this", "");
+    for (const x of bp.fixes) lines.push(`- **${x.look}.** ${x.why} _Fix:_ ${x.fix}`);
+    lines.push("");
     lines.push("## The ideal setup for this game", "", `_${bp.ideal.verdict}_`, "");
     for (const x of bp.ideal.items) lines.push(`- **${x.label}: ${x.title}.** ${x.text}`);
     lines.push("");
@@ -720,7 +823,7 @@ li.critical,li.warn,li.tip{font-size:13px}.cl li{font-size:14px}input{transform:
 @media print{body{background:#fff;color:#000}.big div{background:#fff}.big b{color:#000}li{border-color:#ccc}}
 </style></head><body><h1>${e(title || bp.name)}</h1><p class="s">${e(bp.summary)}</p>
 <div class="big">${bp.big.map((b) => `<div><small>${e(b.k)}</small><b>${e(b.v)}</b></div>`).join("")}</div>
-${bp.tiers.map(tier).join("")}<section><h2><span>★</span>The ideal setup</h2><p class="s">${e(bp.ideal.verdict)}</p><ul>${bp.ideal.items.map((x) => `<li class="${x.tag === "short" || x.tag === "upgrade" ? "warn" : x.tag === "right" ? "tip" : ""}"><b>${e(x.label)}: ${e(x.title)}</b> ${e(x.text)}</li>`).join("")}</ul></section><p class="s" style="margin-top:18px">Pregame · VS Digital Pro</p></body></html>`;
+${bp.tiers.map(tier).join("")}${bp.lights ? `<section><h2><span>☾</span>Read the lights</h2><p class="s">${e(bp.lights.steps[0].text)}</p><ul>${bp.lights.grades.map((g) => `<li class="${g.now ? "tip" : ""}"><b>${e(g.reading)}: ${e(g.label)}.</b> ${e(g.plan)}</li>`).join("")}</ul></section>` : ""}<section><h2><span>?</span>If your photos look like this</h2><ul>${bp.fixes.map((x) => `<li><b>${e(x.look)}.</b> ${e(x.fix)}</li>`).join("")}</ul></section><section><h2><span>★</span>The ideal setup</h2><p class="s">${e(bp.ideal.verdict)}</p><ul>${bp.ideal.items.map((x) => `<li class="${x.tag === "short" || x.tag === "upgrade" ? "warn" : x.tag === "right" ? "tip" : ""}"><b>${e(x.label)}: ${e(x.title)}</b> ${e(x.text)}</li>`).join("")}</ul></section><p class="s" style="margin-top:18px">Pregame · VS Digital Pro</p></body></html>`;
   }
 
   return { GAME, GAME_QS, RIGS, LENSES, MODES, SPORTS, APERTURES, FOCALS, FRAMING, KITS, TIMES, SKIES, FILTERS, LEVELS, DEFAULTS,
