@@ -156,12 +156,19 @@ document.addEventListener("click", (e) => {
   e.preventDefault(); e.stopPropagation();
   explain(el);
 }, true);
+const INFO_MS = 30000;  // how long a note or explanation stays up (the user found 10-15 s too short)
+/** Removes a note after ms, but never while the pointer is on it (reading it): then 3 s after it leaves. */
+function removeLater(t, ms = INFO_MS) {
+  let timer = setTimeout(() => t.remove(), ms);
+  t.addEventListener("pointerenter", () => clearTimeout(timer));
+  t.addEventListener("pointerleave", () => { clearTimeout(timer); timer = setTimeout(() => t.remove(), 3000); });
+}
 /* Says why a control cannot be used yet, next to it. */
 function explain(el) {
   hideTip(); tipFor = el;
   showTip(el, { why: true });
   el.classList.remove("nudge"); void el.offsetWidth; el.classList.add("nudge");
-  tipTimer = setTimeout(hideTip, 4000);
+  tipTimer = setTimeout(hideTip, INFO_MS);
 }
 
 // State ----------------------------------------------------------------------------------
@@ -1061,12 +1068,12 @@ function toast(text, { bad = false, sticky = false, spin = false, action = null,
     brief.slice(0, Math.max(0, brief.length - 2)).forEach((x) => x.remove());
   } else t.dataset.sticky = "1";
   box.appendChild(t);
-  if (!sticky) setTimeout(() => t.remove(), bad ? 7000 : 4500);
+  if (!sticky) removeLater(t);
   return {
     el: t,
     update(msg, sub, frac) { paint(msg, sub, true, null); t.querySelector(".bar").style.width = `${(frac * 100).toFixed(0)}%`; },
-    done(msg, sub = "", act = null, ms = 9000) { paint(msg, sub, false, act); setTimeout(() => t.remove(), ms); },
-    fail(msg) { t.classList.add("bad"); paint(msg, "", false, null); setTimeout(() => t.remove(), 9000); },
+    done(msg, sub = "", act = null, ms = INFO_MS) { paint(msg, sub, false, act); removeLater(t, ms); },
+    fail(msg) { t.classList.add("bad"); paint(msg, "", false, null); removeLater(t); },
     close() { t.remove(); },
   };
 }

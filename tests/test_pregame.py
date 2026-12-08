@@ -49,6 +49,7 @@ const rigs = { gimStab: gim.tiers[0].items.find((x) => x.label === "Stabilizatio
   dayLights: R.build({ time: "noon", sky: "clear" }).lights,
   no240: !/1\/240s/.test(JSON.stringify(R.build({ mode: "video", level: "advanced", time: "night", sky: "lights", sport: "soccer" }))),
   fixes: R.build({ mode: "hybrid", time: "night", sky: "lights", filter: "uv" }).fixes.length,
+  formats: ["4k", "1080"].flatMap((res) => [24, 30, 60, 120].map((fps) => R.build({ mode: "video", res, fps, time: "night", sky: "lights" }))).every((bp) => /^1\/(60|120)s$/.test(bp.big[1].v) && !/NaN|undefined|1\/125s|1\/240s/.test(JSON.stringify(bp) + R.markdown(bp))),
   cropWarn: R.build({ sensor: "ff", lens: "apsc" }).tiers[2].items.some((x) => x.title === "An APS-C lens on a full-frame body") };
 for (const sensor of ["ff", "apsc"]) for (const lens of [null, "ff", "apsc"]) for (const mode of Object.keys(R.MODES)) for (const sport of Object.keys(R.SPORTS))
 for (const focal of [70, 200, 400, 600]) for (const time of Object.keys(R.TIMES)) {
@@ -88,7 +89,7 @@ def test_engine_every_combination(tmp_path):
     assert out["gimStab"].startswith("In-body: Off") and out["gimMode"] and out["gimWarn"]  # a gimbal: its own settings and warnings
     assert out["stillRig"] is False and out["badRig"] is None and out["noRig"]  # optional: unanswered is handheld, and says so
     assert out["cropIso"] < out["ffIso"] and out["cropWarn"]
-    assert out["nightLights"] and out["dayLights"] is None and out["no240"] and out["fixes"] >= 8  # an APS-C lens on full frame: crop mode, APS-C limits
+    assert out["nightLights"] and out["dayLights"] is None and out["no240"] and out["fixes"] >= 8 and out["formats"]  # an APS-C lens on full frame: crop mode, APS-C limits
     assert out["stillRig"] is False  # stills ignore the support; unknown answers fall back
     assert out["oldSingle"] == ["stands"] and out["mixed"] == ["stands"]  # a saved single answer still reads; strays and repeats go
     assert out["contactT"] < out["basesT"]  # the fastest shot picked sets the shutter

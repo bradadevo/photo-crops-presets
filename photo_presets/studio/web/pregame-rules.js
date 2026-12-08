@@ -126,6 +126,10 @@ const PregameRules = (() => {
   // What the lens was made for (optional: unanswered, it matches the body). An APS-C lens on a full-frame body only
   // lights the middle of the sensor: the body switches to APS-C crop, and everything is worked out as APS-C.
   const LENSES = { ff: { label: "Full-frame lenses", sub: "Cover the whole sensor" }, apsc: { label: "APS-C lenses", sub: "Smaller and lighter: a smaller image circle" } };
+  // Video format (optional: unanswered, Pregame picks 4K and 60p, or 120p for advanced outdoor sports)
+  const RES = { "4k": { label: "4K", sub: "Room to crop and reframe a 1080 edit" }, "1080": { label: "1080p (HD)", sub: "Smaller files, often full width at 120p" } };
+  const FPS = { 24: { label: "24p", sub: "The film look" }, 30: { label: "30p", sub: "Standard for social and broadcast" },
+    60: { label: "60p", sub: "Smooth play, 2x slow motion" }, 120: { label: "120p", sub: "Slow motion, 4–5x" } };
   const LEVELS = { beginner: { label: "Beginner", sub: "Auto ISO safety nets, fewer things to set" },
     advanced: { label: "Advanced", sub: "Full manual, recall banks, picture profiles" } };
 
@@ -153,7 +157,8 @@ const PregameRules = (() => {
   const sh = (t) => `1/${near(SHUTTERS, 1 / t)}s`;
   // LEDs on 60 Hz power pulse 120 times a second: a shutter open a whole number of pulses (1/120, 1/60) sees the
   // same light in every row and frame. 1/240 (half a pulse) bands, so 120p under lights uses 1/120 (360°).
-  const shF = () => `1/120s (variable shutter)`;
+  const shV = (t) => `1/${Math.round(1 / t)}s`;  // video shutters are exact (variable shutter): 1/120, not 1/125
+  const shF = (fps) => `1/${fps >= 60 ? 120 : 60}s (variable shutter)`;
   const fn = (n) => `f/${n}`;
   const isoTxt = (i) => `ISO ${near(ISOS, i).toLocaleString("en-US")}`;
   const ev = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toFixed(1) + " EV";
@@ -174,7 +179,9 @@ const PregameRules = (() => {
     else if (i.sky === "lights" && i.time !== "6pm") i.sky = "clear";
     if (i.time === "6pm" && i.sky === "lights") i.sky = "clear";
     if (i.rig != null && !RIGS[i.rig]) delete i.rig;  // optional: unanswered means handheld
-    if (i.lens != null && !LENSES[i.lens]) delete i.lens;  // optional: unanswered means it matches the body
+    if (i.lens != null && !LENSES[i.lens]) delete i.lens;
+    if (i.res != null && !RES[i.res]) delete i.res;
+    if (i.fps != null) { i.fps = +i.fps; if (!FPS[i.fps]) delete i.fps; }  // optional: unanswered means it matches the body
     for (const k of Object.keys(GAME_QS)) {
       const v = [...new Set((Array.isArray(i[k]) ? i[k] : i[k] != null ? [i[k]] : []).filter((x) => GAME[i.sport][k][x]))];
       if (v.length) i[k] = v; else delete i[k];
@@ -231,7 +238,7 @@ const PregameRules = (() => {
       return { ...g, reading, plan, now: L.end >= g.ev && (k === 0 || L.end < GRADES[k - 1].ev) };
     });
     const steps = [
-      { title: "How bright", text: `In M: ${sh(tT)}, ${fn(n0)}, Auto ISO. Aim where most of the play happens and half-press: the ISO the camera picks grades the lights (the table below). This plan expects about ${isoTxt(isoFor(n0, tT, L.end))}.` },
+      { title: "How bright", text: `In M: ${S ? sh(tT) : shV(tT)}, ${fn(n0)}, Auto ISO. Aim where most of the play happens and half-press: the ISO the camera picks grades the lights (the table below). This plan expects about ${isoTxt(isoFor(n0, tT, L.end))}.` },
       { title: "How even", text: "Read the ISO again at the near sideline, midfield and the far corner. If it doubles (a stop) anywhere, the lights are patchy: keep the shutter locked and let Auto ISO climb in the dark corner, and expect grain there, not blur." },
       { title: "Confirm: no flicker", text: "With the settings above in place you're covered; to see what you're up against, turn anti-flicker off for a moment: a 10-frame burst at 1/2000 of a white jersey or the goal. Flick through: bands across the frame, or frames that jump brighter, darker or change color, mean the lights pulse. Turn anti-flicker back on and use the mechanical shutter. (Most new LED fields are clean; older lights rarely are.)" },
       { title: "What color", text: "One frame of a white jersey on auto white balance: if it comes out orange, green or magenta, set a custom white balance off a white card or jersey under the lights (LEDs usually land near 5000–5600 K, older lights near 4000 K and greenish)." }];
@@ -381,18 +388,18 @@ const PregameRules = (() => {
 
   function video(i, L) {
     const ff = i.sensor === "ff", adv = i.level === "advanced";
-    const slow = adv && i.sport !== "basketball";
-    const fps = slow ? 120 : 60;
-    const t = 1 / (fps * 2);
+    const fps = i.fps || (adv && i.sport !== "basketball" ? 120 : 60), res = i.res || "4k";
+    const slow = fps === 120, chosen = !!i.fps;
+    const t = fps === 24 ? 1 / 50 : 1 / (fps * 2);
     const flicker = L.where !== "sun" || i.time === "6pm";
-    const tFlicker = 1 / 120;  // (60 Hz mains: shutter in multiples of 1/120 stays clean; 1/240 doesn't)
+    const tFlicker = fps >= 60 ? 1 / 120 : 1 / 60;  // (60 Hz mains: multiples of 1/120 stay clean; 1/240 doesn't)
     const highDR = L.where === "sun" && (i.sky === "clear" || i.sky === "mixed") && i.time !== "6pm";
     const log = adv && highDR;
     const base = log ? 800 : 100;
     const n = i.framing === "group" ? Math.max(i.aperture, 4) : i.aperture;
     const nd = Math.max(0, ndStops(n, t, base, L.start));
     const isoNeed = isoFor(n, flicker ? tFlicker : t, L.end);
-    return { fps, t, tFlicker, flicker, log, base, n, nd, isoNeed, ff, slow };
+    return { fps, res, fmt: `${res === "4k" ? "4K" : "1080p"} ${fps}p`, chosen, t, tFlicker, flicker, log, base, n, nd, isoNeed, ff, slow };
   }
 
   // The blueprint ----------------------------------------------------------------------------------
@@ -436,16 +443,21 @@ const PregameRules = (() => {
     }
     if (doVideo) {
       V = video(i, L);
-      if (!doStills) big.push({ k: "Frame rate", v: `4K ${V.fps}p` }, { k: "Shutter", v: V.flicker && L.where !== "sun" ? "1/120s" : sh(V.t) }, { k: "Aperture", v: fn(V.n) });
+      if (!doStills) big.push({ k: "Frame rate", v: V.fmt }, { k: "Shutter", v: V.flicker && L.where !== "sun" ? shV(V.tFlicker) : shV(V.t) }, { k: "Aperture", v: fn(V.n) });
       big.push({ k: "ND", v: V.nd >= 0.7 ? `${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : "None" });
-      t1.push({ label: "Frame rate", value: `4K ${V.fps}p`,
-        why: V.slow ? "120p plays back at a quarter speed in a 30p edit: slow-motion goals and finishes. Many hybrid bodies crop the frame (about 1.5x) and soften the picture at 4K 120p: check yours in the backyard, and drop to 4K 60p if it does." : "60p is smooth for fast play and still gives 2x slow motion in a 30p reel." });
-      t1.push({ label: "Shutter (180° rule)", value: V.flicker ? (L.where === "sun" ? `${sh(V.t)} in daylight, ${shF(V.fps)} under the lights` : shF(V.fps)) : sh(V.t),
-        why: `Twice the frame rate gives natural motion blur: faster looks choppy and staccato, slower smears.` + (V.flicker ? ` Under LED lights on 60 Hz power (the US), set the variable shutter to exactly 1/120${V.fps === 120 ? " (at 120p that's a 360° shutter: a touch smoother motion, but 1/240 would band)" : ` instead of ${sh(V.t)}`}: the lights pulse 120 times a second, and 1/120 sees one whole pulse in every frame, so no rolling bands. (On 50 Hz power, outside the Americas: 1/100.)` : "") });
+      const fpsWhy = {
+        120: `120p plays back at a quarter speed in a 30p edit (5x in 24p): slow-motion goals and finishes.${V.res === "4k" ? " Many hybrid bodies crop the frame (about 1.5x) and soften the picture at 4K 120p: check yours in the backyard, and drop to 4K 60p or 1080p 120p if it does." : " At 1080p most bodies record 120p from the full sensor width, so there's no crop."}`,
+        60: "60p is smooth for fast play and still gives 2x slow motion in a 30p reel (2.5x in 24p).",
+        30: `30p is the standard for social and broadcast, but it has no slow motion, and fast ${SPORTS[i.sport].label.toLowerCase()} play looks a little juddery on pans. Fine for interviews, the sideline and the crowd; consider 60p for the action.`,
+        24: `24p is the film look: beautiful for walk-ups, warmups and the crowd, but fast ${SPORTS[i.sport].label.toLowerCase()} play judders on pans and there's no slow motion. Consider 60p for the action and conform it to 24p in the edit.` }[V.fps];
+      const resWhy = V.res === "4k" ? " 4K leaves room to crop up to 2x into a 1080 edit, or reframe for vertical." : " 1080p files are about a third the size of 4K and easier to edit, but there's no room to crop in.";
+      t1.push({ label: "Frame rate", value: V.fmt + (V.chosen ? "" : " (Pregame's pick)"), why: fpsWhy + resWhy });
+      t1.push({ label: "Shutter (180° rule)", value: V.flicker ? (L.where === "sun" ? `${shV(V.t)} in daylight, ${shF(V.fps)} under the lights` : shF(V.fps)) : shV(V.t),
+        why: `Twice the frame rate gives natural motion blur: faster looks choppy and staccato, slower smears.` + (V.flicker ? ` Under LED lights on 60 Hz power (the US), set the variable shutter to exactly ${shV(V.tFlicker).replace("s", "")}${V.fps === 120 ? " (at 120p that's a 360° shutter: a touch smoother motion, but 1/240 would band)" : V.fps === 24 ? " instead of 1/50 (1/50 is out of step with US lights)" : ` instead of ${shV(V.t)}`}: the lights pulse 120 times a second, and it sees whole pulses in every frame, so no rolling bands. (On 50 Hz power, outside the Americas: ${V.fps >= 60 ? "1/100" : "1/50"}.)` : "") });
       t1.push({ label: "ND filter", value: V.nd >= 0.7 ? `About ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"} (ND${2 ** Math.round(V.nd)})` : "Not needed",
         why: V.nd >= 0.7
-          ? `To hold ${sh(V.t)} at ${fn(V.n)} and ISO ${V.base} in ${lightName(i, L)}, the light has to come down ${V.nd.toFixed(1)} stops.` + (i.filter === "vnd" ? (V.nd > 6 ? " That's past the clean range of most variable NDs (about 6 stops before the X pattern): stop down to f/5.6 to cut 1–2 stops instead." : " Your VND covers it.") : " Without an ND, you'd need a very fast shutter (choppy, staccato motion) or f/11 and more (no background blur). A variable ND is the fix.")
-          : `The light is low enough to shoot ${sh(V.t)} at ${fn(V.n)} without one.` });
+          ? `To hold ${shV(V.t)} at ${fn(V.n)} and ISO ${V.base} in ${lightName(i, L)}, the light has to come down ${V.nd.toFixed(1)} stops.` + (i.filter === "vnd" ? (V.nd > 6 ? " That's past the clean range of most variable NDs (about 6 stops before the X pattern): stop down to f/5.6 to cut 1–2 stops instead." : " Your VND covers it.") : " Without an ND, you'd need a very fast shutter (choppy, staccato motion) or f/11 and more (no background blur). A variable ND is the fix.")
+          : `The light is low enough to shoot ${shV(V.flicker && L.where !== "sun" ? V.tFlicker : V.t)} at ${fn(V.n)} without one.` });
       t1.push({ label: "Picture profile", value: V.log ? `Log profile, base ISO ${V.base}, expose +1 to +1.7 over the meter` : adv ? "Neutral / standard profile (no log)" : "Standard profile",
         why: V.log ? "Harsh sun puts bright white jerseys next to deep shade: log keeps both, but needs grading, and its noise shows unless exposed generously (zebras on the brightest shirt at 94–100)." : L.where !== "sun" ? "Under artificial light the scene has little range, and log only adds noise: a standard profile looks right straight out of camera." : "Soft or changing light doesn't need log's range, and a standard profile is ready to post without grading." });
     }
@@ -531,8 +543,9 @@ const PregameRules = (() => {
       "Exposure compensation": () => ({ not: "Not 0: the meter makes every scene average gray, so white kit comes out dull and dark kit too bright.",
         ties: "In M with Auto ISO, compensation nudges the ISO. In full manual (fixed ISO) it does nothing: change the ISO yourself." }),
       "Frame rate": () => V.fps === 120
-        ? { not: "Not 60p: only 2x slow motion in a 30p edit.", ties: "The frame rate sets the shutter: 120p wants 1/240, a stop less light than 60p, so the ISO doubles under lights." }
-        : { not: "Not 120p: on many bodies it crops and softens the picture, and 1/240 costs a stop of light.", ties: "The frame rate sets the shutter: 60p wants 1/120." },
+        ? { not: "Not 60p: only 2x slow motion in a 30p edit.", ties: "The frame rate sets the shutter: 120p wants 1/240 in daylight, a stop less light than 60p (under lights it stays at 1/120 to avoid bands)." }
+        : V.fps === 60 ? { not: "Not 120p: on many bodies it crops and softens the picture at 4K, and 1/240 costs a stop of light.", ties: "The frame rate sets the shutter: 60p wants 1/120." }
+        : { not: "Not 60p: smoother on fast play and gives slow motion, at twice the file size.", ties: `The frame rate sets the shutter: ${V.fps}p wants ${shV(V.t)}, a stop more light than 60p, so the ND works harder in the sun.` },
       "Shutter (180° rule)": () => ({ not: "Not a stills speed (1/1000 and up): each frame is sharp, but motion plays back choppy, like a flip book.",
         ties: "The frame rate locks the shutter, so the aperture, the ND and the ISO do all of the exposure in video." }),
       "ND filter": () => V.nd >= 0.7
@@ -608,7 +621,7 @@ const PregameRules = (() => {
     }
     if (i.crop) add("upgrade", "A full-frame lens would use your whole sensor", "With a full-frame lens the body shoots its full resolution (about 33 MP instead of 14) and gathers about a stop more light per picture: the same ISO looks a stop cleaner. You give up the free 1.5x reach of the crop.");
     else if (i.body === "apsc" && i.lens === "ff") add("right", "Full-frame lenses on an APS-C body", `They cover the sensor with room to spare (often sharpest in the middle, where you use them), your ${i.focal}mm frames like ${Math.round(i.focal * 1.5)}mm, and they move with you to a full-frame body later.`);
-    if (V && V.nd >= 2 && i.filter !== "vnd") add("upgrade", "Video in this light wants an ND", `Daylight video at ${sh(V.t)} needs about ${Math.round(V.nd)} stops cut. A variable ND (2–6 stops) is the one accessory that makes the 180° shutter possible in sun.`);
+    if (V && V.nd >= 2 && i.filter !== "vnd") add("upgrade", "Video in this light wants an ND", `Daylight video at ${shV(V.t)} needs about ${Math.round(V.nd)} stops cut. A variable ND (2–6 stops) is the one accessory that makes the 180° shutter possible in sun.`);
     if (V) {
       if (i.rig === "gimbal" && i.focal >= 400) add("plan", "The gimbal and the long lens are two jobs", `A gimbal is made for moving shots at 16–70mm; at ${i.focal}mm it can't hide footsteps. The ideal kit: the gimbal with a 24-70 for walk-alongs and celebrations, and a monopod with a fluid head for the ${i.focal}mm shots.`);
       else if (i.rig === "gimbal") add("right", `A gimbal fits ${i.focal <= 70 ? "your lens" : "a 70-200"}`, `Walk-and-follow shots at ${i.focal}mm stay smooth on a 3-axis gimbal${i.focal >= 200 ? ": keep the moves slow at the long end" : ""}.`);
@@ -654,7 +667,7 @@ const PregameRules = (() => {
       : i.framing === "single"
         ? `the group version: ${S ? fn(Math.max(S.n, 5.6)) : "f/5.6"}, Zone, for when the play bunches up`
         : `the isolation version: ${fn(i.aperture)}, Expanded Flexible Spot, for the one-on-ones`;
-    const three = V ? `4K ${V.fps}p, ${V.flicker && L.where !== "sun" ? "1/120s" : sh(V.t)}, ${fn(V.n)}${V.nd >= 0.7 ? `, ND about ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : ""}` : "";
+    const three = V ? `${V.fmt}, ${V.flicker && L.where !== "sun" ? shV(V.tFlicker) : shV(V.t)}, ${fn(V.n)}${V.nd >= 0.7 ? `, ND about ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : ""}` : "";
     return `Slot 1: ${one}. Slot 2: ${two}. Slot 3 (or the movie position): ${three}. Register each in the camera's memory (MR) slots: switching is one turn of the dial, about half a second, and video settings stay separate from stills, so the 180° shutter never leaks into your stills.`;
   }
 
@@ -718,7 +731,7 @@ const PregameRules = (() => {
       add("warn", "Clear filter under lights", "Point light sources bounce between the filter and the lens: ghost blobs in the frame. Take it off at night and indoors.");
     }
     if (doVideoNoND(i, V)) {
-      add("critical", "No ND in bright light", `Without an ND, the 180° shutter (${sh(V.t)}) is ${Math.round(V.nd)} stops too bright at ${fn(V.n)}. Either buy a VND before the game or shoot video at f/11+ (no background blur) or a fast shutter (choppy motion).`);
+      add("critical", "No ND in bright light", `Without an ND, the 180° shutter (${shV(V.t)}) is ${Math.round(V.nd)} stops too bright at ${fn(V.n)}. Either buy a VND before the game or shoot video at f/11+ (no background blur) or a fast shutter (choppy motion).`);
     }
     if (i.crop) add("warn", "An APS-C lens on a full-frame body", `The lens only lights the middle of the sensor, so the body shoots in APS-C crop mode: about 14 MP from a 33 MP sensor${V ? " (video in Super 35 crop, still sharp 4K on most bodies)" : ""}, with APS-C noise and the 1.5x reach. Everything on this page is worked out that way. Check that crop mode is set to Auto, or the corners go black.`);
     if (!ff) add("tip", "APS-C reach", `Your ${i.focal}mm frames like ${Math.round(i.focal * 1.5)}mm on full frame: a real advantage from the sideline. The flip side: about a stop less clean ISO, so keep the max a stop lower.`);
@@ -743,7 +756,7 @@ const PregameRules = (() => {
   function checklist(i, S, V) {
     const ff = i.sensor === "ff";
     const day = [
-      { id: "format", text: "Format both cards in the camera (never on a computer). V60 or faster for stills bursts" + (V ? ", V90 for 4K " + V.fps + "p" : "") + "." },
+      { id: "format", text: "Format both cards in the camera (never on a computer). V60 or faster for stills bursts" + (V ? (V.res === "4k" ? ", V90 for " + V.fmt : ", V60 for " + V.fmt) : "") + "." },
       { id: "space", text: storage(i, V, ff) },
       { id: "batt", text: "Charge the main battery and a spare" + (V ? " (video burns a battery in about 90 minutes: bring two spares)" : "") + "." },
       { id: "clean", text: "Clean the front and rear lens glass; check the sensor against a white sky at f/16 for dust spots." },
@@ -774,10 +787,11 @@ const PregameRules = (() => {
     const raw = ff ? 35 : 25;  // MB, compressed RAW
     const frames = i.mode === "video" ? 0 : i.mode === "hybrid" ? 1500 : 2500;
     const stillGB = frames * raw / 1000;
-    const videoGB = V ? (V.fps === 120 ? 1.5 : 1.1) * (i.mode === "video" ? 40 : 15) : 0;  // GB a minute of 4K; minutes recorded
+    const perMin = V ? (V.res === "4k" ? { 24: 0.75, 30: 0.75, 60: 1.1, 120: 1.5 } : { 24: 0.4, 30: 0.4, 60: 0.6, 120: 0.75 })[V.fps] : 0;  // GB a minute (long-GOP, high bitrate)
+    const videoGB = V ? perMin * (i.mode === "video" ? 40 : 15) : 0;  // minutes recorded
     const total = Math.ceil((stillGB + videoGB) / 10) * 10;
     const card = total <= 100 ? 128 : total <= 220 ? 256 : 512;
-    const parts = [frames ? `about ${frames.toLocaleString("en-US")} RAW frames (${Math.round(stillGB)} GB)` : "", V ? `about ${i.mode === "video" ? 40 : 15} minutes of 4K ${V.fps}p (${Math.round(videoGB)} GB)` : ""].filter(Boolean);
+    const parts = [frames ? `about ${frames.toLocaleString("en-US")} RAW frames (${Math.round(stillGB)} GB)` : "", V ? `about ${i.mode === "video" ? 40 : 15} minutes of ${V.fmt} (${Math.round(videoGB)} GB)` : ""].filter(Boolean);
     return `Plan for ${parts.join(" and ")}: about ${total} GB. A ${card} GB card in each slot, set to back up (stills) or relay.`;
   }
 
@@ -840,7 +854,7 @@ li.critical,li.warn,li.tip{font-size:13px}.cl li{font-size:14px}input{transform:
 ${bp.tiers.map(tier).join("")}${bp.lights ? `<section><h2><span>!</span>No bands, no flicker</h2><p class="s">${e(bp.lights.when)}</p><ul>${bp.lights.prevent.map((x) => `<li><b>${e(x.set)}.</b> Prevents ${e(x.stops.toLowerCase())}.</li>`).join("")}</ul></section>` : ""}${bp.lights ? `<section><h2><span>☾</span>Read the lights</h2><p class="s">${e(bp.lights.steps[0].text)}</p><ul>${bp.lights.grades.map((g) => `<li class="${g.now ? "tip" : ""}"><b>${e(g.reading)}: ${e(g.label)}.</b> ${e(g.plan)}</li>`).join("")}</ul></section>` : ""}<section><h2><span>?</span>If your photos look like this</h2><ul>${bp.fixes.map((x) => `<li><b>${e(x.look)}.</b> ${e(x.fix)}</li>`).join("")}</ul></section><section><h2><span>★</span>The ideal setup</h2><p class="s">${e(bp.ideal.verdict)}</p><ul>${bp.ideal.items.map((x) => `<li class="${x.tag === "short" || x.tag === "upgrade" ? "warn" : x.tag === "right" ? "tip" : ""}"><b>${e(x.label)}: ${e(x.title)}</b> ${e(x.text)}</li>`).join("")}</ul></section><p class="s" style="margin-top:18px">Pregame · VS Digital Pro</p></body></html>`;
   }
 
-  return { GAME, GAME_QS, RIGS, LENSES, MODES, SPORTS, APERTURES, FOCALS, FRAMING, KITS, TIMES, SKIES, FILTERS, LEVELS, DEFAULTS,
-    normalize, build, name, markdown, cheatSheet, isoFor, ndStops, depth, sh, fn, isoTxt, cm, near, ISOS, STOPS, SHUTTERS };
+  return { GAME, GAME_QS, RIGS, LENSES, RES, FPS, MODES, SPORTS, APERTURES, FOCALS, FRAMING, KITS, TIMES, SKIES, FILTERS, LEVELS, DEFAULTS,
+    normalize, build, name, markdown, cheatSheet, isoFor, ndStops, depth, sh, shV, fn, isoTxt, cm, near, ISOS, STOPS, SHUTTERS };
 })();
 if (typeof module !== "undefined") module.exports = PregameRules;

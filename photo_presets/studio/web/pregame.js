@@ -10,7 +10,9 @@ const pg = { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, 
 
 const PG_STEPS = [
   { title: "What are you capturing?", why: "Stills and video want different shutter speeds: stills freeze, video flows. Hybrid gets a recall-slot plan to switch in half a second.",
-    groups: [{ key: "mode", options: PGR.MODES, icons: { stills: "image", video: "film", hybrid: "layers" } }] },
+    groups: [{ key: "mode", options: PGR.MODES, icons: { stills: "image", video: "film", hybrid: "layers" } },
+      { key: "res", label: "Video resolution (optional)", optional: true, options: PGR.RES },
+      { key: "fps", label: "Video frame rate (optional: skip and Pregame picks)", optional: true, options: PGR.FPS }] },
   { title: "Which sport?", why: "Each sport has its own speed, distance and chaos: that sets the shutter floor, the focus area and how stubborn the tracking should be.",
     groups: [{ key: "sport", options: PGR.SPORTS }] },
   { title: (a) => `Your ${PGR.SPORTS[a.sport].label.toLowerCase()} game`, optional: true,
@@ -129,7 +131,7 @@ async function pgSave() {
 // The wizard --------------------------------------------------------------------------------------
 function pgVisible(group) {
   const a = PGR.normalize(pg.answers);
-  if (group.key === "rig" && a.mode === "stills") return null;
+  if ((group.key === "rig" || group.key === "res" || group.key === "fps") && a.mode === "stills") return null;
   if (group.game) return Object.entries(PGR.GAME[a.sport][group.key]);
   if (group.key === "time") {
     const indoor = !PGR.SPORTS[a.sport].outdoor;

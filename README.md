@@ -519,6 +519,10 @@ standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,
 - Nothing is pre-answered: each required question waits for a choice, and the blueprint is never built from
   answers nobody gave. The blueprint opens short (each setting and its value); tap one for why, or switch on
   **Show every why**. Your numbers on the exposure triangle and the quiz are under **Practice** at the end.
+- For video and hybrid, the first question optionally asks the **video format**: 4K or 1080p, and 24, 30, 60 or 120p.
+  It sets the shutter (exact, as the variable shutter takes it: 1/120, never rounded to 1/125), the flicker-safe
+  shutter under lights (1/60 at 24 and 30p, 1/120 at 60 and 120p), the ND, the card speed and the storage. Skipped,
+  Pregame picks (4K 60p, or 4K 120p for advanced outdoor sports).
 - **Read the lights** (night, dusk and indoor games): a 30-second check at the field. One Auto ISO reading at a
   set shutter and aperture grades the lights (bright, good, typical, dim, poor), with what to change for each;
   then how even they are, whether they flicker, and what color. **If your photos look like this**: what you see
