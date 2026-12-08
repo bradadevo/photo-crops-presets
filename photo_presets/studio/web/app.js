@@ -308,6 +308,9 @@ function render() {
   $("#cull").hidden = st.mode !== "cull";
   $("#app").classList.toggle("mute-mode", st.mode === "mute");
   $("#mute").hidden = st.mode !== "mute";
+  $("#app").classList.toggle("pregame-mode", st.mode === "pregame");
+  $("#pregame").hidden = st.mode !== "pregame";
+  if (st.mode === "pregame") { $$(".modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === st.mode)); renderTop(); renderPregame(); return; }
   if (st.mode === "mute") { $$(".modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === st.mode)); renderTop(); renderMute(); return; }
   if (st.mode === "cull") { $$(".modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === st.mode)); renderTop(); renderCull(); return; }
   if (st.mode === "check") { $$(".modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === st.mode)); renderTop(); renderCheck(); return; }
@@ -1726,7 +1729,7 @@ async function upload(files) {
   files = files.filter((f) => f.type.startsWith("image/") || PHOTO.test(f.name));
   const left = all.filter((f) => !files.includes(f));
   if (left.length) toast(left.length === 1 ? `“${left[0].name || "That file"}” isn't a photo, so it wasn't added` : `${left.length} files aren't photos, so they weren't added`,
-    { bad: true, small: "JPG, HEIC, PNG, TIFF and RAW work. Clips go in the Assessor tab." });
+    { bad: true, small: "JPG, HEIC, PNG, TIFF and RAW work. Clips go in the Evaluate tab." });
   if (!files.length) return;
   const fd = new FormData();
   const now = new Date(), two = (n) => String(n).padStart(2, "0");
@@ -1768,7 +1771,7 @@ let dragDepth = 0;
 window.addEventListener("dragenter", (e) => {
   if (![...e.dataTransfer.types].includes("Files")) return;
   dragDepth++; $("#drop").hidden = false;
-  $("#drop b").textContent = st.mode === "check" ? "Drop to assess these clips or photos" : st.mode === "mute" ? "Drop clips to mute their noise" : "Drop to add photos";
+  $("#drop b").textContent = st.mode === "check" ? "Drop to evaluate these clips or photos" : st.mode === "mute" ? "Drop clips to mute their noise" : "Drop to add photos";
 });
 window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("#drop").hidden = true; } });
 window.addEventListener("dragover", (e) => e.preventDefault());
@@ -1776,6 +1779,7 @@ window.addEventListener("drop", async (e) => {
   e.preventDefault(); dragDepth = 0; $("#drop").hidden = true;
   if (st.mode === "check") { ckUpload(await droppedFiles(e.dataTransfer)); return; }
   if (st.mode === "mute") { muUpload(await droppedFiles(e.dataTransfer)); return; }
+  if (st.mode === "pregame") { toast("Pregame works before the game", { small: "To check photos or clips you shot, use the Evaluate tab" }); return; }
   if (st.mode === "cull") { toast("Add a shoot with + (Add a folder)", { small: "Culling works on your folders where they are, so nothing is copied" }); return; }
   if (e.target.closest?.("#r-order")) return;
   if (e.target.closest?.(".kit-drop")) { for (const f of e.dataTransfer?.files || []) await addLogo(f); return; }
@@ -1851,6 +1855,7 @@ function showHelp() {
 document.addEventListener("keydown", (e) => {
   // Escape always closes an open dialog, wherever the cursor is in it (a switch or a box included)
   if (e.key === "Escape" && modalOpen() && !e.target.closest?.(".ctx-menu, select")) { e.preventDefault(); e.stopPropagation(); closeModal(); return; }
+  if (st.mode === "pregame") return;  // (Pregame has no shortcuts: its keys are its own)
   if (st.mode === "cull" && cullKey(e)) return;  // (the Culling tab has its own keys and its own undo)
   if (st.mode === "cull" && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") return;
   const undoKey = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z";
@@ -1864,7 +1869,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.target.closest?.("input, textarea, select")) return;
-  if (undoKey && (st.mode === "check" || st.mode === "mute")) return;  // (the Assessor and Mute tabs never change your looks)
+  if (undoKey && (st.mode === "check" || st.mode === "mute")) return;  // (the Evaluate and Mute tabs never change your looks)
   if (undoKey) { e.preventDefault(); (e.shiftKey ? redo : undo)(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && !String(window.getSelection())) {
     const cur = slotById(st.current);

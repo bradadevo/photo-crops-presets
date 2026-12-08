@@ -1,6 +1,6 @@
-/* VS Digital Pro Studio: the Assessor tab (internally "check"). How a clip or photo was shot, what is holding it back, fixes for
+/* VS Digital Pro Studio: the Evaluate tab (internally "check"). How a clip or photo was shot, what is holding it back, fixes for
    the file (a new copy; the original is never changed), what to change next time, files compared side
-   by side, and the assessment exported. Loaded after app.js, whose helpers it uses. */
+   by side, and the evaluation exported. Loaded after app.js, whose helpers it uses. */
 "use strict";
 
 const ck = { files: [], sel: store.get("check.sel", null), detail: null, picked: new Set(), view: "file",
@@ -80,7 +80,7 @@ function renderCheck() {
   const box = $("#check");
   if (!box.dataset.built) {
     box.dataset.built = "1";
-    box.innerHTML = `<aside class="ck-files"><div class="ck-head"><h2>Assessor <span class="count" id="ck-count"></span></h2>
+    box.innerHTML = `<aside class="ck-files"><div class="ck-head"><h2>Evaluate <span class="count" id="ck-count"></span></h2>
         <button class="icon-btn" id="ck-help" title="What this is for, and the steps">${icon("info")}</button>
         <div class="menu-wrap"><button class="icon-btn" id="ck-add" title="Add clips or photos to check" aria-haspopup="menu">${icon("plus")}</button>
           <div class="menu" id="ck-add-menu" role="menu" hidden><button role="menuitem" data-ck-add="files">Add clips or photos…<small>Videos, JPG, HEIC or RAW</small></button>
@@ -127,22 +127,22 @@ async function ckAdded(ids) {
   await ckLoad(ids[0]);
   ckPoll();
   const fresh = ck.files.filter((f) => ids.includes(f.id) && f.state === "new");
-  if (fresh.length) toast(`Added ${plural(fresh.length, "file")}`, { small: "Nothing is assessed until you click Assess" });
+  if (fresh.length) toast(`Added ${plural(fresh.length, "file")}`, { small: "Nothing is evaluated until you click Evaluate" });
 }
-// Assessing starts only when asked: these files (or every file not assessed yet), and Stop takes waiting ones back
+// Evaluating starts only when asked: these files (or every file not evaluated yet), and Stop takes waiting ones back
 async function ckAssess(ids) {
   const r = await api("/api/check/assess", { ids: ids || [] }).catch(() => null);
   if (!r?.started?.length) return;
   await ckRefresh(); renderCkFiles(); if (ck.sel) await ckLoad(ck.sel); ckPoll();
   const left = ck.files.filter((f) => r.started.includes(f.id)).reduce((a, f) => a + (f.left || 0), 0);
-  toast(`Assessing ${plural(r.started.length, "file")}`, { small: left > 8 ? `About ${say(left)}` : "" });
+  toast(`Evaluating ${plural(r.started.length, "file")}`, { small: left > 8 ? `About ${say(left)}` : "" });
 }
 async function ckStop(ids) {
   const r = await api("/api/check/stop", { ids: ids || [] }).catch(() => null);
   await ckRefresh(); renderCkFiles(); if (ck.sel) await ckLoad(ck.sel);
   const now = ck.files.some((f) => f.state === "now");
   toast(r?.stopped?.length ? `Stopped ${plural(r.stopped.length, "file")}` : "Nothing waiting to stop",
-        { small: now ? "The file being assessed right now finishes first" : "" });
+        { small: now ? "The file being evaluated right now finishes first" : "" });
 }
 
 // The start page: what it's for and the steps ----------------------------------------------------
@@ -154,7 +154,7 @@ const CK_USES = [
   ["export", "Keep or share the notes", "A Word report (opens in Google Drive too) and a spreadsheet."],
 ];
 const CK_STEPS = [
-  ["Add", "Click <b>+</b> at the top left, or drop clips and photos anywhere on this window. Checking takes about a third of a video's length, a second or two per photo."],
+  ["Add", "Click <b>+</b> at the top left, or drop clips and photos anywhere on this window. Checking takes about a third of a video's length, a few seconds per photo."],
   ["See what's holding it back", "Click a file on the left. On a video, the colored marks on the timeline are the problem moments: click one to see it, or play it."],
   ["Fix the file <span class=\"faint\">(optional)</span>", "On the right, turn fixes on and drag the line across the picture to compare before and after. Then <b>Make a fixed copy</b>: it goes in a <i>Clip Analysis/Fixed</i> folder next to the original."],
   ["Next time you shoot", "Below the picture: the settings to change and the habits that help."],
@@ -163,7 +163,7 @@ const CK_STEPS = [
 function ckGuideHtml(back) {
   return `<div class="ck-guide">
     ${back ? `<button class="btn ghost ck-back" id="ck-guide-back">${icon("left")} Back to ${esc(ck.detail?.name || "the file")}</button>` : ""}
-    <div class="ck-intro">${icon("target")}<div><h1>Assessor</h1><p>Tells you how a clip or photo was shot, what's holding it back, fixes the file, and what to change next time. No AI and nothing leaves your Mac: it reads your camera's own settings from the file and measures the picture.</p></div></div>
+    <div class="ck-intro">${icon("target")}<div><h1>Evaluate</h1><p>Tells you how a clip or photo was shot, what's holding it back, fixes the file, and what to change next time. No AI and nothing leaves your Mac: it reads your camera's own settings from the file and measures the picture.</p></div></div>
     ${back ? "" : `<div class="ck-guide-go"><button class="btn primary" data-ck-go="files">${icon("plus")} Add clips or photos…</button><button class="btn ghost" data-ck-go="folder">Add a folder…</button><span class="faint">or drop them on this window</span></div>`}
     <h2>Use it when you want to…</h2>
     <div class="ck-uses">${CK_USES.map(([ic, t, s]) => `<div class="ck-use">${icon(ic)}<b>${t}</b><span>${s}</span></div>`).join("")}</div>
@@ -187,7 +187,7 @@ function ckShowGuide(main, back) {
 
 // The list of files --------------------------------------------------------------------------------
 function ckStatus(f) {
-  if (f.state === "new") return `<span class="faint">${f.was ? "Assessor updated · assess again" : `Not assessed · <span class="nowrap">${say(f.left || 5)}</span>`}</span>`;
+  if (f.state === "new") return `<span class="faint">${f.was ? "Evaluate improved · evaluate again" : `Not evaluated · <span class="nowrap">${say(f.left || 5)}</span>`}</span>`;
   if (f.state === "wait") return `<span class="faint">Waiting · ${say(f.left || 5)}</span>`;
   if (f.state === "now") return `<span class="spin sm"></span> Checking · ${say(f.left || 3)} left`;
   if (f.state === "failed") return `<span class="bad-t">Couldn't read it</span>`;
@@ -231,8 +231,8 @@ function renderCkFoot() {
   const tickedFresh = fresh.filter((f) => ck.picked.has(f.id));
   const toAssess = tickedFresh.length ? tickedFresh : fresh.filter((f) => f.state === "new");
   const busy = ck.files.some((f) => f.state === "wait");
-  const assessBtn = (toAssess.length ? `<button class="btn primary" id="ck-assess" title="Assess ${tickedFresh.length ? "the ticked files" : "every file not assessed yet"} · ${say(toAssess.reduce((a, f) => a + (f.left || 0), 0))}">${icon("check")} ${tickedFresh.length ? `Assess (${tickedFresh.length})` : `Assess all (${toAssess.length})`}</button>` : "")
-    + (busy ? `<button class="btn" id="ck-stop" title="Don't assess the files still waiting (the one being assessed now finishes)">Stop</button>` : "");
+  const assessBtn = (toAssess.length ? `<button class="btn primary" id="ck-assess" title="Evaluate ${tickedFresh.length ? "the ticked files" : "every file not evaluated yet"} · ${say(toAssess.reduce((a, f) => a + (f.left || 0), 0))}">${icon("check")} ${tickedFresh.length ? `Evaluate (${tickedFresh.length})` : `Evaluate all (${toAssess.length})`}</button>` : "")
+    + (busy ? `<button class="btn" id="ck-stop" title="Don't evaluate the files still waiting (the one being evaluated now finishes)">Stop</button>` : "");
   foot.innerHTML = ck.files.length ? `
     <button class="btn${ck.view === "summary" ? " primary" : ""}" id="ck-summary" ${off(!done.length, "Nothing checked yet: the summary appears once a file has been checked.")} title="What to fix now and change next time, across ${picked.length >= 2 ? "the ticked files" : "every checked file"}">${icon("list")} Recommendations</button>
     <button class="btn${ck.view === "compare" ? " primary" : ""}" id="ck-compare" ${off(picked.length < 2, "Tick two or more checked files (the boxes on the left), then compare them side by side.")}>${icon("compare")} Compare${picked.length ? ` (${picked.length})` : ""}</button>
@@ -337,12 +337,12 @@ function renderCkMain() {
         <div class="ck-pending-pic"><img src="/img/check/${d.id}/view.jpg?t=${d.kind === "video" ? 1 : 0}" alt="" onerror="this.remove()"></div>
         <h1>${esc(d.name)}</h1>
         ${d.facts?.length ? `<p class="ck-facts">${d.facts.map(esc).join(" · ")}</p>` : ""}
-        ${d.state === "new" ? `<p>${d.was ? "Assessed before the Assessor was improved: assess it again to see the new findings." : `Not assessed yet. Assessing reads the whole ${what}: ${d.kind === "video" ? "sharpness, focus on your subject, shake, exposure and noise, moment by moment" : "sharpness, focus, exposure and noise"}.`}</p>
-          <div class="ck-go"><button class="btn primary" id="ck-assess-one">${icon("check")} Assess this ${what} · ${say(d.left || 5)}</button>
-          ${others.length ? `<button class="btn" id="ck-assess-all">Assess all ${others.length + 1} · ${say(all)}</button>` : ""}</div>
-          <p class="faint">${d.kind === "video" ? "Videos take about a minute and a half per minute of 4K, and the Mac works hard meanwhile." : "A photo takes a second or two."} Your file is only read, never changed.</p>`
-        : `<p>${d.state === "now" ? `<span class="spin sm"></span> Assessing · ${say(d.left || 3)} left` : `Waiting its turn · ${say(d.left || 5)}`}</p>
-          <div class="ck-go">${d.state === "wait" ? `<button class="btn" id="ck-stop-one">Don't assess it</button>` : ""}</div>`}
+        ${d.state === "new" ? `<p>${d.was ? "Evaluated before Evaluate was improved: evaluate it again to see the new findings." : `Not evaluated yet. Evaluating reads the whole ${what}: ${d.kind === "video" ? "sharpness, focus on your subject, shake, exposure and noise, moment by moment" : "who is sharp and why, exposure and noise"}.`}</p>
+          <div class="ck-go"><button class="btn primary" id="ck-assess-one">${icon("check")} Evaluate this ${what} · ${say(d.left || 5)}</button>
+          ${others.length ? `<button class="btn" id="ck-assess-all">Evaluate all ${others.length + 1} · ${say(all)}</button>` : ""}</div>
+          <p class="faint">${d.kind === "video" ? "Videos take about a minute and a half per minute of 4K, and the Mac works hard meanwhile." : "A photo takes a few seconds."} Your file is only read, never changed.</p>`
+        : `<p>${d.state === "now" ? `<span class="spin sm"></span> Evaluating · ${say(d.left || 3)} left` : `Waiting its turn · ${say(d.left || 5)}`}</p>
+          <div class="ck-go">${d.state === "wait" ? `<button class="btn" id="ck-stop-one">Don't evaluate it</button>` : ""}</div>`}
       </div>`;
     }
     paintIcons(main);
@@ -361,12 +361,14 @@ function renderCkMain() {
   main.innerHTML = `<header class="ck-title"><div><h1>${esc(d.name)}</h1><p>${esc(d.summary)}</p></div>
       <div class="ck-acts"><button class="btn ghost" id="ck-open" title="Open it in ${isVid ? "QuickTime" : "Preview"}">${icon("image")} Open</button>
         <button class="btn ghost" id="ck-reveal">${icon("folder")} Show in Finder</button>
+        ${isVid ? "" : `<button class="btn ghost" id="ck-lab" title="See this photo at other settings: what a stop, an aperture or a shutter speed would have done">${icon("level")} Stops Lab</button>`}
         <button class="icon-btn" id="ck-remove" title="Take it out of this list (the file stays where it is)">${icon("x")}</button></div></header>
     ${ckShort(d.recommend)}
     <div class="ck-viewer" id="ck-viewer"></div>
     ${isVid ? `<div class="ck-timeline" id="ck-timeline" title="Click anywhere to see that moment">${d.moments.map((m, i) => `<span class="mo" data-mo="${i}" style="left:${m.start / d.duration * 100}%;width:${Math.max(0.6, (m.end - m.start) / d.duration * 100)}%;background:${MOMENT_COLOR[m.kind]}" title="${esc(m.clock)} · ${esc(m.label)}"></span>`).join("")}<span class="head" id="ck-head" style="left:${ck.t / d.duration * 100}%"></span></div>
       <div class="ck-legend">${[...new Set(d.moments.map((m) => m.kind))].map((k) => `<span><i style="background:${MOMENT_COLOR[k]}"></i>${esc(d.moments.find((m) => m.kind === k).label)}</span>`).join("")}${d.moments.length ? "" : `<span class="faint">No problem moments found</span>`}</div>` : ""}
     ${isVid && d.focus ? ckFocusCard(d) : ""}
+    ${!isVid && d.focus ? ckPhotoFocusCard(d) : ""}
     <section class="ck-card"><h3>${problems.length ? "What's holding it back" : "How it looks"}</h3>
       <ul class="ck-find">${problems.map((x) => `<li class="warn">${esc(x)}</li>`).join("")}${(problems.length || info.some((x) => x.startsWith("No problems")) ? [] : ["No problems found."]).map((x) => `<li class="ok">${esc(x)}</li>`).join("")}${info.map((x) => `<li class="${x.startsWith("No problems") ? "ok" : "info"}">${esc(x)}</li>`).join("")}</ul>
       ${isVid && d.moments.length ? `<h4>When it happens <small class="faint">click one to see it</small></h4><div class="ck-moments">${d.moments.map((m, i) => `<button class="ck-mo${ck.moment === i ? " on" : ""}" data-mo="${i}"><i style="background:${MOMENT_COLOR[m.kind]}"></i><b>${esc(m.clock)}</b><span><b>${esc(m.label)}</b> ${esc(m.detail)}</span></button>`).join("")}</div>` : ""}</section>
@@ -380,6 +382,7 @@ function renderCkMain() {
   paintIcons(main);
   $("#ck-open").onclick = () => api("/api/check/open", { path: d.path });
   $("#ck-reveal").onclick = () => api("/api/reveal", { path: d.path });
+  $("#ck-lab")?.addEventListener("click", () => openLab(d.id));
   $("#ck-remove").onclick = () => ckRemove([d.id]);
   main.querySelectorAll("[data-mo]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); ckMoment(+b.dataset.mo); });
   const seekFrom = (e) => {
@@ -414,7 +417,7 @@ function paintCkViewer() {
   const v = $("#ck-viewer"), d = ck.detail;
   if (!v || !d) return;
   const isVid = d.kind === "video";
-  const focusing = isVid && d.focus && ck.focusView;
+  const focusing = d.focus && ck.focusView;
   const fixed = anyFixOn(d) && ck.after && !focusing;
   const m = ck.moment != null ? d.moments[ck.moment] : null;
   v.innerHTML = `<div class="ck-pic" id="ck-pic" style="aspect-ratio:${d.width}/${d.height}">
@@ -425,7 +428,7 @@ function paintCkViewer() {
       ${focusing && ck.picking ? `<span class="tag l pickhint">Click the person who should have been sharp · Esc to cancel</span>` : ""}
       <span class="ck-loading" id="ck-loading"><span class="spin sm"></span></span>
     </div>
-    <div class="ck-vbar">${isVid ? `<span class="faint">${moClock(ck.t)} of ${moClock(d.duration)}</span>${m ? `<button class="btn ghost sm" id="ck-play">${icon("film")} Play this moment</button>` : ""}${d.focus ? `<button class="chip-btn${ck.focusView ? " on" : ""}" id="ck-fview" title="Your subject's box (green sharp, red out of focus), the sharpest part of the picture (yellow) and everyone else found">${icon("target")} Focus</button>` : ""}` : `<button class="chip-btn${ck.marks ? " on" : ""}" id="ck-marks" title="Pure white areas in red, pure black in blue, the sharpest detail circled">${icon("target")} Problem areas</button>`}
+    <div class="ck-vbar">${isVid ? `<span class="faint">${moClock(ck.t)} of ${moClock(d.duration)}</span>${m ? `<button class="btn ghost sm" id="ck-play">${icon("film")} Play this moment</button>` : ""}${d.focus ? `<button class="chip-btn${ck.focusView ? " on" : ""}" id="ck-fview" title="Your subject's box (green sharp, red out of focus), the sharpest part of the picture (yellow) and everyone else found">${icon("target")} Focus</button>` : ""}` : `${d.focus ? `<button class="chip-btn${ck.focusView ? " on" : ""}" id="ck-fview" title="Each face: green sharp, yellow a little soft, red out of focus, with how far it was from you">${icon("target")} Focus</button>` : ""}<button class="chip-btn${ck.marks ? " on" : ""}" id="ck-marks" title="Pure white areas in red, pure black in blue, the sharpest detail circled">${icon("image")} Problem areas</button>`}
       <span style="flex:1"></span>
       ${focusing ? `<div class="ck-fkey2" title="The original picture, marked"><span><i class="soft"></i>Out of focus</span><span><i class="slightly_soft"></i>A little soft</span><span><i class="sharp"></i>In focus</span><span><i class="other"></i>Other people</span></div>` : anyFixOn(d) ? `<div class="seg small"><button class="${ck.after ? "" : "on"}" data-ba="0">Original</button><button class="${ck.after ? "on" : ""}" data-ba="1">Before / after</button></div>` : `<span class="faint">Switch on a fix to see it here</span>`}</div>`;
   paintIcons(v);
@@ -435,7 +438,7 @@ function paintCkViewer() {
   v.querySelectorAll("[data-ba]").forEach((b) => b.onclick = () => { ck.after = b.dataset.ba === "1"; paintCkViewer(); });
   $("#ck-marks")?.addEventListener("click", () => { ck.marks = !ck.marks; paintCkViewer(); });
   $("#ck-fview")?.addEventListener("click", () => { ck.focusView = !ck.focusView; if (!ck.focusView) ck.picking = false; paintCkViewer(); });
-  if (focusing) ckPaintFocus(d);
+  if (focusing) (isVid ? ckPaintFocus : ckPaintPhotoFocus)(d);
   $("#ck-play")?.addEventListener("click", () => {
     $("#ck-pic").innerHTML = `<video src="/media/check/${d.id}/moment/${ck.moment}.mp4" autoplay controls playsinline loop></video><span class="ck-loading"><span class="spin sm"></span> Getting the moment ready…</span>`;
     const vid = $("#ck-pic video"); vid.oncanplay = () => $("#ck-pic .ck-loading")?.remove();
@@ -508,13 +511,40 @@ async function ckPaintFocus(d) {
   const r = await api(`/api/check/file/${d.id}/people?t=${t.toFixed(2)}`, undefined, { quiet: true }).catch(() => null);
   if (r) { ck.peopleT = r.t; draw(r.people); }
 }
+/* Focus in a photo: who is sharp, who isn't, and why (depth of field, the focus mode), with what to change */
+function ckPhotoFocusCard(d) {
+  const f = d.focus;
+  return `<section class="ck-card ck-focus"><h3>Focus on your subject <small class="faint">${f.picked ? "the person you picked" : "picked for you: the sharpest face, where the camera focused"}</small></h3>
+    <p class="ck-fsay ${f.missed ? "warn" : "ok"}">${esc(f.finding)}</p>
+    ${f.story.map((s) => `<h4>${esc(s.title)}</h4><ul class="ck-story">${s.text.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`).join("")}
+    <div class="ck-frow"><span class="ck-fkey"><i class="sharp"></i>Sharp <i class="slightly_soft"></i>A little soft <i class="soft"></i>Out of focus</span>
+      <span style="flex:1"></span>
+      <button class="btn ghost sm${ck.picking ? " on" : ""}" id="ck-pick" title="Click the person on the picture who should have been sharp">${icon("target")} ${ck.picking ? "Click them on the picture…" : "Not who you meant? Pick someone"}</button>
+      ${f.picked ? `<button class="btn ghost sm" id="ck-auto" title="Back to the sharpest face">Automatic</button>` : ""}</div></section>`;
+}
+function ckPaintPhotoFocus(d) {
+  const box = $("#ck-fover"), f = d.focus;
+  if (!box || !f) return;
+  const pos = (b) => `left:${b[0] * 100}%;top:${b[1] * 100}%;width:${(b[2] - b[0]) * 100}%;height:${(b[3] - b[1]) * 100}%`;
+  const label = { sharp: "In focus", slightly_soft: "A little soft", soft: "Out of focus" };
+  box.innerHTML = f.people.map((p) => {
+    const [x, y, r] = p.head, ar = d.width / d.height;
+    const face = [x - r, y - r * ar * 1.25, x + r, y + r * ar * 1.25];
+    const say = `${p.subject ? "Your subject · " : ""}${label[p.state]}${p.state !== "sharp" ? ` (${p.ratio.toFixed(1)}x softer)` : ""}${p.distance ? ` · ${p.distance.toFixed(1)} m` : ""}`;
+    return `<button class="fb subject ${p.state}${ck.picking ? " pick" : ""}" style="${pos(face)}" data-px="${x}" data-py="${p.box[1] + (p.box[3] - p.box[1]) / 2}" title="${ck.picking ? "This is who should have been sharp" : esc(say)}"><span>${esc(say)}</span></button>`;
+  }).join("");
+  box.querySelectorAll("[data-px]").forEach((b) => b.onclick = (e) => {
+    if (!ck.picking) return;
+    e.stopPropagation(); ckSetSubject({ t: 0, x: +b.dataset.px, y: +b.dataset.py });
+  });
+}
 async function ckSetSubject(pick) {
   const d = ck.detail;
   ck.picking = false;
   await api(`/api/check/file/${d.id}/subject`, pick);
   ck.focusView = true;
   await ckLoad(d.id);
-  toast(pick.t != null ? "Checking focus on the person you picked" : "Back to the person the camera followed", { small: "The focus card, the timeline and the advice now follow them" });
+  toast(pick.t != null ? "Checking focus on the person you picked" : d.kind === "photo" ? "Back to the sharpest face" : "Back to the person the camera followed", { small: "The focus card, the timeline and the advice now follow them" });
 }
 const moClock = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 
@@ -631,7 +661,7 @@ async function renderCompare() {
         <button class="btn" id="ck-cmp-export">${icon("export")} Export</button><button class="btn ghost" id="ck-back">Done</button></div></header>
     ${c.notes.some((x) => x.notes.length) ? `<section class="ck-card"><h3>What's different</h3>${c.notes.map((x) => `<h4>${esc(x.title)}</h4><ul class="ck-find">${(x.notes.length ? x.notes : ["No notable differences in settings or measurements."]).map((t) => `<li class="info">${esc(t)}</li>`).join("")}</ul>`).join("")}</section>` : ""}
     <div class="ck-cmp-wrap"><table class="ck-cmp${ck.onlyDiff ? " only" : ""}" style="--n:${n}">
-      <thead><tr><th class="lab"></th>${c.files.map((f) => `<th><button class="ck-cmp-file" data-goto="${f.id}" title="Open its assessment"><img src="/img/check/${f.id}/thumb.jpg" alt=""><b>${esc(f.name)}</b><small>${f.problems ? `<span class="warn-t">${plural(f.problems, "thing")} to improve</span>` : `<span class="good-t">Looks good</span>`}</small></button></th>`).join("")}</tr></thead>
+      <thead><tr><th class="lab"></th>${c.files.map((f) => `<th><button class="ck-cmp-file" data-goto="${f.id}" title="Open its evaluation"><img src="/img/check/${f.id}/thumb.jpg" alt=""><b>${esc(f.name)}</b><small>${f.problems ? `<span class="warn-t">${plural(f.problems, "thing")} to improve</span>` : `<span class="good-t">Looks good</span>`}</small></button></th>`).join("")}</tr></thead>
       <tbody>${c.groups.map((g) => `<tr class="grp"><th colspan="${n + 1}">${esc(g.name)}</th></tr>${g.rows.map((row) => { const [b, w] = best(row);
         return `<tr class="${row.same ? "same" : "diff"}"><th class="lab">${esc(row.label)}</th>${row.values.map((v, i) => `<td class="${i === b ? "best" : i === w ? "worst" : ""}"><span>${esc(v)}</span>${bar(row, i)}</td>`).join("")}</tr>`; }).join("")}`).join("")}</tbody></table></div>`;
   paintIcons(main);

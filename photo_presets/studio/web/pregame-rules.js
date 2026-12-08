@@ -1,0 +1,630 @@
+/* Pregame: the rule engine. Seven answers in, a Gameday Blueprint out: every setting, warning and checklist
+   item is worked out from the answers (no fixed screens). Plain functions, no page code, so it can be tested
+   on its own (node) and used for the cheat sheet and the exports.
+
+   The numbers come from photography's own arithmetic:
+   - Light is an EV at ISO 100 for each time of day and sky (sunny 16 is EV 15). The ISO a setting needs is
+     100 x 2^(log2(N^2 / t) - EV); the ND a video needs is EV - log2(N^2 / t) + log2(ISO / 100) stops.
+   - The sharp zone (depth of field) is about 2 N c d^2 / f^2, with c = 0.02 mm on full frame and 0.013 mm on
+     APS-C: sharp when looked at closely on today's 24-33 MP sensors (the Evaluate tab measures the same way).
+   No brand or model names anywhere in the copy: "Full-Frame Hybrid Body", "APS-C Hybrid Body". */
+
+const PregameRules = (() => {
+  // The questions ---------------------------------------------------------------------------------
+  const MODES = {
+    stills: { label: "Photography", short: "Stills", sub: "Stills only" },
+    video: { label: "Video", short: "Video", sub: "Clips and highlight reels" },
+    hybrid: { label: "Hybrid", short: "Hybrid", sub: "Stills and video, switching fast" },
+  };
+  // shutter: the floor for stills (s); dist: where you usually are from the action (m); depth: how deep a
+  // typical group is front to back (m); sens: AF tracking sensitivity (1 locked on .. 5 responsive)
+  const SPORTS = {
+    soccer: { label: "Soccer", sub: "Outdoor", outdoor: true, shutter: 1 / 1600, dist: 20, depth: 1.5, sens: 3,
+      sensWhy: "Players cross in front of your subject all game: Standard holds on through a pass-by but still lets you switch to the ball carrier.",
+      lens: "70-200mm for the near half, 100-400mm (or longer) for the far end" },
+    baseball: { label: "Baseball / Softball", sub: "Outdoor", outdoor: true, shutter: 1 / 2000, dist: 30, depth: 1.0, sens: 2,
+      sensWhy: "Umpires and fielders cut across a tag play: Locked On stops the focus jumping to them.",
+      lens: "100-400mm or longer from the photo well; 70-200mm from behind the backstop" },
+    track: { label: "Track & Field", sub: "Outdoor", outdoor: true, shutter: 1 / 2000, dist: 25, depth: 1.5, sens: 4,
+      sensWhy: "A runner in a lane comes at you fast and nothing crosses in front: Responsive keeps up with the speed.",
+      lens: "70-200mm at the finish and the jumps, 100-400mm for the far straight and the throws" },
+    football: { label: "Football", sub: "Outdoor", outdoor: true, shutter: 1 / 1600, dist: 15, depth: 2.0, sens: 2,
+      sensWhy: "Linemen and refs block the ball carrier every play: Locked On keeps the focus on them through the traffic.",
+      lens: "100-400mm (or a long prime) on the sideline, 24-70mm for the goal line and celebrations" },
+    basketball: { label: "Basketball", sub: "Indoor", outdoor: false, shutter: 1 / 1000, minShutter: 1 / 800, dist: 8, depth: 1.0, sens: 3,
+      sensWhy: "Screens and drives put bodies in front of your player constantly: Standard holds through a screen and still follows a cut.",
+      lens: "24-70mm f/2.8 from the baseline, 70-200mm f/2.8 for the far court; an 85mm or 35mm f/1.8 prime saves the dark gyms" },
+  };
+  // Three optional questions per sport: where you can stand (the distance to the play: dist typical, near the
+  // closest), the shot you want most (a tip), and who's playing (speed: the shutter floor scales with it; height
+  // sets the framing math).
+  const AGES = (kids, teens, adults) => ({ kids: { label: "Kids", sub: kids, speed: 0.6, h: 1.35 },
+    teens: { label: "Teens / high school", sub: teens, speed: 1, h: 1.7 }, adults: { label: "College / adult", sub: adults, speed: 1.25, h: 1.8 } });
+  const GAME = {
+    soccer: {
+      spot: { sideline: { label: "Along the sideline", sub: "Field level, 5–30 m from the play", dist: 20, near: 5,
+          tip: "Move with the play: stand on the half your team attacks, between the corner flag and the edge of the box. Players come toward you there, so you get faces, not backs." },
+        goal: { label: "Beside the goal, on the end line", sub: "The attack comes straight at you", dist: 15, near: 4,
+          tip: "Behind the end line you get every shot on goal head-on. Stay out of the goal area and off to the side of the post (most leagues ask for it), and change ends at half time." },
+        stands: { label: "In the stands or behind a fence", sub: "20–50 m back", dist: 30, near: 15,
+          tip: "From the stands, the near touchline is your best frame: wait for plays on your side. Through a fence, press the lens hood against the mesh wide open and the wire vanishes." } },
+      goal: { shots: { label: "Shots and goals", sub: "The strike, the save", tip: "Pre-aim at the goal mouth when the ball reaches the final third, and fire short bursts from the wind-up: the strike lasts a tenth of a second." },
+        faces: { label: "Faces and celebrations", sub: "Emotion, the moment after", tip: "Keep shooting after the goal: the celebration is the best photo of the game. Turn to the bench and the parents for the reaction too." },
+        team: { label: "Every player", sub: "A gallery for the team and parents", tip: "Keep a list and tick names off at half time: the quiet defenders are the ones parents never get photos of. Substitutions and throw-ins are easy portraits." } },
+      age: AGES("Under 12", "High school, club", "College, adult leagues") },
+    baseball: {
+      spot: { well: { label: "Photo well or by the dugout", sub: "Field level along a baseline", dist: 28, near: 18,
+          tip: "From the third-base side you see the batter's face (for a right-handed batter) and plays at first and second. Swap sides for left-handed batters." },
+        backstop: { label: "Behind the backstop", sub: "Through the fence", dist: 20, near: 3,
+          tip: "Press the lens hood against the fence, wide open: the mesh disappears. You get the pitcher face-on and the catcher close; the batter from behind." },
+        stands: { label: "Stands or the outfield fence", sub: "30–100 m back", dist: 45, near: 30,
+          tip: "From the stands, a long lens on the plate is your safest shot. Down the lines, near the foul pole, you see the infield plays from the side." } },
+      goal: { contact: { label: "The batter at contact", sub: "The ball on the bat", tip: "Pre-focus on the batter and start a burst as the pitcher's arm comes forward: contact comes about 0.4 s after release." },
+        bases: { label: "Plays at the bases", sub: "Slides, tags, double plays", tip: "Pre-focus on the bag the runner is heading to, and wait: the throw and the slide arrive at the spot you're already focused on." },
+        pitcher: { label: "The pitcher's delivery", sub: "Face, release, follow-through", tip: "Shoot from the side the pitcher throws from (third base for a right-hander) for the face at release." } },
+      age: AGES("12 and under", "High school", "College, adult") },
+    track: {
+      spot: { infield: { label: "Infield or finish-line access", sub: "Credentialed, close to the lanes", dist: 15, near: 5,
+          tip: "Head-on at the end of the straight gives faces and the strain of the finish; from the side you get the stride and the lean." },
+        fence: { label: "At the rail along the track", sub: "Spectator rail, field level", dist: 12, near: 3,
+          tip: "At the rail on the far bend, runners come at you round the curve: faces, and the field strung out behind them." },
+        stands: { label: "In the stands", sub: "15–60 m up and back", dist: 35, near: 15,
+          tip: "Up in the stands, shoot the field events on your side and the home straight; the height clears the officials and the barriers." } },
+      goal: { finish: { label: "The finish", sub: "The lean, the emotion", tip: "Pre-focus on the finish line and fire a burst as the leader hits about 5 m out; then keep shooting for the reaction." },
+        race: { label: "Mid-race action", sub: "Hurdles, the bend, the pack", tip: "For hurdles, shoot the lead leg over the barrier: pre-focus on one hurdle and wait for your athlete." },
+        field: { label: "Jumps and throws", sub: "The peak of the action", tip: "Every jump and throw has a peak that repeats: watch one attempt, then pre-focus where the peak happens and wait for the next." } },
+      age: AGES("Middle school", "High school", "College, open") },
+    football: {
+      spot: { sideline: { label: "Sideline, field level", sub: "Between the 20s and the end zone", dist: 15, near: 5,
+          tip: "Stay ahead of the line of scrimmage, about 10–15 m downfield: the ball carrier runs at you. Move with every set of downs." },
+        endzone: { label: "End zone / behind the goal line", sub: "The offense comes at you", dist: 15, near: 5,
+          tip: "In the red zone, the end zone is the best spot on the field: the quarterback, the run, and the touchdown, all face-on." },
+        stands: { label: "In the stands", sub: "20–60 m back", dist: 35, near: 20,
+          tip: "From the stands, sit near the 20-yard line on the end your team attacks: higher seats see over the sideline crowd." } },
+      goal: { run: { label: "Runs and tackles", sub: "The ball carrier", tip: "Follow the ball after the snap, not the quarterback's arm: the handoff is the cue. Tracking on the ball carrier's face holds through the tackle." },
+        pass: { label: "Passes and catches", sub: "The quarterback, the receiver", tip: "Frame the quarterback before the snap; for the catch, watch the receiver's eyes go up and fire then." },
+        sideline: { label: "Sideline and crowd", sub: "Coaches, the bench, the band", tip: "Between plays turn around: coaches' faces, the bench after a big play and the student section tell the story of the game." } },
+      age: AGES("Youth league", "High school", "College, adult") },
+    basketball: {
+      spot: { baseline: { label: "On the baseline", sub: "Floor level, under the basket", dist: 6, near: 2,
+          tip: "Under the basket on the baseline you get drives and layups face-on. Sit to one side of the hoop, not in the middle." },
+        courtside: { label: "Courtside seat", sub: "Along the side of the court", dist: 9, near: 3,
+          tip: "From the side you get the jump shots and the passing lanes. Sit near the free-throw line extended, on the end your team attacks in the half you care about." },
+        bleachers: { label: "In the bleachers", sub: "Up and back", dist: 15, near: 8,
+          tip: "From the bleachers, the end of the court nearest you is the frame. Sit low: the higher you go, the more you shoot the tops of heads." } },
+      goal: { drives: { label: "Drives and layups", sub: "The attack at the rim", tip: "Pre-focus near the rim on your side and wait for the drive: the layup is at a spot you already know." },
+        shots: { label: "Jump shots and faces", sub: "The release", tip: "Shoot at the top of the jump: the ball is just leaving the fingers, eyes on the rim." },
+        bench: { label: "Rebounds and the bench", sub: "The scramble, the reaction", tip: "Under the boards, Zone catches the scramble. During timeouts, turn to the bench: the huddle is a picture." } },
+      age: AGES("12 and under", "High school", "College, adult") },
+  };
+  const GAME_QS = { spot: "Where can you stand?", goal: "What do you want most?", age: "Who's playing?" };
+
+  const APERTURES = { 2.8: { label: "f/2.8", sub: "Constant: the pro zooms" }, 4: { label: "f/4", sub: "Constant: lighter zooms" },
+    5.6: { label: "Variable f/3.5-5.6", sub: "Kit and super-zooms (f/5.6 at the long end)" } };
+  const FOCALS = { 70: { label: "Up to 70mm", sub: "24-70mm, primes" }, 200: { label: "200mm", sub: "70-200mm" },
+    400: { label: "400mm", sub: "100-400mm, 150-500mm" }, 600: { label: "600mm", sub: "150-600mm, 200-600mm" } };
+  const FRAMING = { single: { label: "Single-athlete isolation", sub: "One player, background melted away" },
+    group: { label: "Multi-player plays", sub: "Clusters, contests, the whole play sharp" } };
+  const KITS = { light: { label: "Light / white", sub: "White or pale jerseys" }, dark: { label: "Dark", sub: "Navy, black, deep colors" },
+    mixed: { label: "Both teams, mixed", sub: "One light, one dark" } };
+  const TIMES = {
+    "8am": { label: "8:00 AM", sub: "Early morning", tag: "8AM" },
+    noon: { label: "12:00 PM", sub: "Harsh midday", tag: "12PM" },
+    "4pm": { label: "4:00 PM", sub: "Late afternoon", tag: "4PM" },
+    "6pm": { label: "6:00 PM", sub: "Golden hour to dusk and stadium lights", tag: "6PM-Transition" },
+    night: { label: "Night", sub: "Under stadium lights", tag: "Night" },
+    indoor: { label: "Indoor", sub: "Gym or arena", tag: "Indoor" },
+  };
+  const SKIES = { clear: { label: "Clear / harsh sun", tag: "Clear" }, overcast: { label: "Overcast", tag: "Cloudy" },
+    mixed: { label: "Partly cloudy", tag: "Mixed" }, lights: { label: "Stadium / gym LEDs", tag: "Lights" } };
+  const FILTERS = { none: { label: "None" }, vnd: { label: "Variable ND", sub: "VND" }, cpl: { label: "Circular polarizer", sub: "CPL" },
+    uv: { label: "Clear / UV", sub: "Protection only" } };
+  const LEVELS = { beginner: { label: "Beginner", sub: "Auto ISO safety nets, fewer things to set" },
+    advanced: { label: "Advanced", sub: "Full manual, recall banks, picture profiles" } };
+
+  const DEFAULTS = { mode: "stills", sport: "soccer", sensor: "ff", aperture: 2.8, focal: 400, framing: "single", kit: "light",
+    time: "4pm", sky: "clear", filter: "none", level: "beginner" };
+
+  // Light, in EV at ISO 100 -------------------------------------------------------------------------
+  const EV = {
+    clear: { "8am": 13.5, noon: 15, "4pm": 14, "6pm": 12.5 },
+    overcast: { "8am": 11.5, noon: 13, "4pm": 12, "6pm": 10.5 },
+    mixed: { "8am": 12.5, noon: 14, "4pm": 13, "6pm": 11.5 },
+  };
+  const LIGHTS_EV = { stadium: 8.5, gym: 7.5 };  // typical high-school and club lighting (pro venues are 1-2 stops brighter)
+
+  const SHUTTERS = [4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500, 400, 320, 250, 200, 160, 125, 100];
+  const STOPS = [1.4, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16];
+  const ISOS = [100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400,
+    8000, 10000, 12800, 16000, 20000, 25600, 32000, 51200];
+
+  const log2 = Math.log2;
+  const near = (list, x) => list.reduce((a, b) => Math.abs(log2(b / x)) < Math.abs(log2(a / x)) ? b : a);
+  const stopUp = (n) => STOPS.find((s) => s >= n - 0.05) ?? STOPS[STOPS.length - 1];
+  const sh = (t) => `1/${near(SHUTTERS, 1 / t)}s`;
+  const shF = (fps) => `1/${fps * 2}s (variable shutter)`;  // in step with 60 Hz lights: 1/120, 1/240
+  const fn = (n) => `f/${n}`;
+  const isoTxt = (i) => `ISO ${near(ISOS, i).toLocaleString("en-US")}`;
+  const ev = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toFixed(1) + " EV";
+  const cm = (m) => m < 1 ? `${Math.round(m * 100)} cm` : `${m.toFixed(1)} m`;
+
+  function isoFor(n, t, light) { return 100 * 2 ** (log2(n * n / t) - light); }
+  function ndStops(n, t, iso, light) { return light - log2(n * n / t) + log2(iso / 100); }
+  // the sharp zone (m) at f-number n, focal f (mm), distance d (m), circle of confusion c (mm)
+  function depth(n, f, d, c) { return 2 * n * c * (d * 1000) ** 2 / (f * f) / 1000; }
+
+  /** The answers, made whole and consistent (basketball is indoor; night is under lights). */
+  function normalize(a) {
+    const i = { ...DEFAULTS, ...(a || {}) };
+    i.aperture = +i.aperture; i.focal = +i.focal;
+    if (!SPORTS[i.sport].outdoor) { i.time = "indoor"; i.sky = "lights"; }
+    else if (i.time === "indoor") i.time = "night";
+    if (i.time === "night") i.sky = "lights";
+    else if (i.sky === "lights" && i.time !== "6pm") i.sky = "clear";
+    if (i.time === "6pm" && i.sky === "lights") i.sky = "clear";
+    for (const k of Object.keys(GAME_QS)) if (!GAME[i.sport][k][i[k]]) delete i[k];
+    return i;
+  }
+
+  /** The light at the start of the game, and at the end (they differ only through the 6 PM transition). */
+  function light(i) {
+    if (i.time === "indoor") return { start: LIGHTS_EV.gym, end: LIGHTS_EV.gym, where: "gym" };
+    if (i.time === "night") return { start: LIGHTS_EV.stadium, end: LIGHTS_EV.stadium, where: "stadium" };
+    const start = EV[i.sky][i.time];
+    return { start, end: i.time === "6pm" ? LIGHTS_EV.stadium : start, where: "sun" };
+  }
+
+  function name(a, date) {
+    const i = normalize(a);
+    const d = date || new Date().toISOString().slice(0, 10);
+    const sport = { soccer: "Soccer", baseball: "Baseball", track: "Track", football: "Football", basketball: "Basketball" }[i.sport];
+    const weather = i.time === "indoor" || i.time === "night" ? "Lights" : SKIES[i.sky].tag;
+    return [sport, MODES[i.mode].short, TIMES[i.time].tag, weather, d].join("_");
+  }
+
+  // Tier 1: exposure and motion --------------------------------------------------------------------
+  function stills(i, L) {
+    const s = SPORTS[i.sport], ff = i.sensor === "ff", c = ff ? 0.02 : 0.013;
+    const comfy = ff ? 6400 : 3200, ceiling = ff ? 12800 : 6400;
+    const g = game(i), maxA = i.aperture, f = i.focal;
+    const d = g.spot ? g.spot.dist : Math.min(s.dist, f <= 70 ? 6 : f <= 200 ? 15 : s.dist);
+    // aperture: wide open to isolate; deep enough for the group to be sharp
+    let n = maxA, deepNote = "";
+    const needed = s.depth * f * f / (2 * c * (d * 1000) ** 2) * 1000;
+    if (i.framing === "group") {
+      n = Math.max(maxA, Math.min(8, stopUp(needed)));
+      if (needed > 8.5) deepNote = `At ${f}mm and about ${d} m, covering a ${cm(s.depth)}-deep group takes about ${fn(stopUp(needed))}: more than the light allows. Settle for ${fn(n)}, shoot the moment two players are level, or zoom wider for the clusters.`;
+    }
+    // shutter: the sport's floor, faster when the light allows it
+    let t = floorOf(i);
+    let iso = isoFor(n, t, L.start);
+    if (iso < 100) { t = Math.max(1 / 4000, t * iso / 100); iso = isoFor(n, t, L.start); }
+    // too dark: shutter down to the sport's last resort, then the aperture back to wide open
+    let compromise = "";
+    const last = s.minShutter && 1 / near(SHUTTERS, g.speed / s.minShutter);
+    if (iso > comfy && last && t > last) { t = last; iso = isoFor(n, t, L.start); compromise = `the shutter drops to ${sh(t)} (the slowest that still freezes the game)`; }
+    if (iso > comfy && n > maxA) { n = maxA; iso = isoFor(n, t, L.start); compromise = (compromise ? compromise + " and " : "") + `the aperture opens back to ${fn(n)}`; }
+    const isoEnd = isoFor(n, t, L.end);
+    const dz = (k) => depth(k, f, d, c);
+    const zone = [maxA, 4, 5.6, 8].filter((k, j, a) => k >= maxA && a.indexOf(k) === j).map((k) => `${fn(k)}: ${cm(dz(k))}`).join(" · ");
+    return { t, n, iso, isoEnd, comfy, ceiling, d, f, zone, deepNote, compromise, needed, c };
+  }
+
+  /** The sport's own answers, looked up (each may be missing: then the sport's typical). */
+  function game(i) {
+    const G = GAME[i.sport], age = G.age[i.age];
+    return { spot: G.spot[i.spot], goal: G.goal[i.goal], age, speed: age ? age.speed : 1, h: age ? age.h : 1.7 };
+  }
+  /** The shutter floor: the sport's, scaled by how fast these players move. */
+  function floorOf(i) { return 1 / near(SHUTTERS, game(i).speed / SPORTS[i.sport].shutter); }
+
+  function exposureComp(i) {
+    if (i.kit === "light") {
+      return i.framing === "single"
+        ? { value: "+0.3 EV", why: "A white jersey filling the frame fools the meter into dimming it toward gray: +0.3 brings it back. On wider frames with grass around the player, switch to −0.3 to −0.7: then the grass sets the exposure and the white shirts blow out. Trust the zebras over either rule." }
+        : { value: "−0.3 to −0.7 EV", why: "Wide frames are mostly grass, so the meter exposes for the grass and the white shirts blow out (the folds and logos go pure white, and no edit brings them back from a JPEG). Pull down until the shirts stop flashing in the zebras." };
+    }
+    if (i.kit === "dark") return { value: "+0.3 EV", why: "Dark uniforms make the meter brighten everything; it then underexposes faces against navy and black. +0.3 lifts the faces without blowing the sky." };
+    return { value: "−0.3 EV", why: "With a white team and a dark team on the field, protect the whites: a white shirt that blows out is gone, a dark one lifts cleanly in the edit." };
+  }
+
+  function video(i, L) {
+    const ff = i.sensor === "ff", adv = i.level === "advanced";
+    const slow = adv && i.sport !== "basketball";
+    const fps = slow ? 120 : 60;
+    const t = 1 / (fps * 2);
+    const flicker = L.where !== "sun" || i.time === "6pm";
+    const tFlicker = fps === 120 ? 1 / 240 : 1 / 120;  // (60 Hz mains: shutter in multiples of 1/120 stays clean)
+    const highDR = L.where === "sun" && (i.sky === "clear" || i.sky === "mixed") && i.time !== "6pm";
+    const log = adv && highDR;
+    const base = log ? 800 : 100;
+    const n = i.framing === "group" ? Math.max(i.aperture, 4) : i.aperture;
+    const nd = Math.max(0, ndStops(n, t, base, L.start));
+    const isoNeed = isoFor(n, flicker ? tFlicker : t, L.end);
+    return { fps, t, tFlicker, flicker, log, base, n, nd, isoNeed, ff, slow };
+  }
+
+  // The blueprint ----------------------------------------------------------------------------------
+  function build(answers) {
+    const i = normalize(answers);
+    const s = SPORTS[i.sport], L = light(i), adv = i.level === "advanced", ff = i.sensor === "ff";
+    const doStills = i.mode !== "video", doVideo = i.mode !== "stills";
+    const tiers = [];
+    const big = [];  // the four numbers on the cheat sheet
+
+    // Tier 1
+    const t1 = [];
+    let S = null, V = null;
+    if (doStills) {
+      S = stills(i, L);
+      const ec = exposureComp(i);
+      big.push({ k: "Shutter", v: sh(S.t) }, { k: "Aperture", v: fn(S.n) }, { k: "ISO", v: (adv ? "" : "Auto ≈ ") + isoTxt(Math.max(100, S.iso)).replace("ISO ", "") });
+      const G = game(i), floor = floorOf(i);
+      t1.push({ label: "Shutter speed (floor)", value: `${sh(S.t)} or faster`,
+        why: (G.age && G.speed !== 1 ? `${G.age.label === "Kids" ? "Kids" : "College and adult players"} move about ${G.speed < 1 ? `${Math.round((1 - G.speed) * 100)}% slower` : `${Math.round((G.speed - 1) * 100)}% faster`} than high schoolers, so the floor is ${sh(floor)} instead of ${sh(s.shutter)}. ` : "")
+          + `${G.age && G.speed !== 1 ? "That's enough" : `${s.label} needs ${sh(floor)}`} to freeze ${i.sport === "baseball" ? "the swing and the ball off the bat (the ball itself still blurs: that's normal)" : i.sport === "track" ? "a sprinter's legs and arms" : i.sport === "basketball" ? "hands and the ball on a drive" : "a kick, a tackle and flying hair"}.`
+          + (S.t < floor ? ` The light allows ${sh(S.t)} here: take it, it costs nothing.` : "")
+          + (S.compromise ? ` It's dark enough that ${S.compromise}.` : "") });
+      t1.push({ label: "Aperture", value: i.framing === "single" ? `${fn(S.n)} (wide open)` : fn(S.n),
+        why: (i.framing === "single"
+          ? `Wide open isolates your athlete and melts the background. At ${S.f}mm and about ${S.d} m the sharp zone is only ${cm(depth(S.n, S.f, S.d, S.c))} deep: put the focus box on the face, not the jersey number.`
+          : `For a group, the sharp zone has to cover about ${cm(s.depth)} front to back at about ${S.d} m.`)
+          + ` Sharp zone at ${S.f}mm, ${S.d} m: ${S.zone}.` + (S.deepNote ? " " + S.deepNote : "") });
+      t1.push(adv
+        ? { label: "ISO", value: isoTxt(Math.max(100, S.iso)) + (L.end !== L.start ? ` → ${isoTxt(S.isoEnd)} under the lights` : ""),
+            why: `What ${sh(S.t)} at ${fn(S.n)} needs in this light (${lightName(i, L)}). Over ${isoTxt(S.comfy)} on ${ff ? "a Full-Frame" : "an APS-C"} Hybrid Body, grain shows at full size; a denoiser cleans it, a missed moment can't be fixed.` }
+        : { label: "Auto ISO guardrails", value: `M mode with Auto ISO: min 100, max ${isoTxt(Math.min(S.ceiling, Math.max(S.comfy, near(ISOS, (L.end < L.start ? S.isoEnd : S.iso) * 2)))).replace("ISO ", "")}`,
+            why: `You set the shutter (the motion) and the aperture (the sharp zone); the camera picks the ISO for the light. It should land near ${isoTxt(Math.max(100, S.iso))}${L.end !== L.start ? ` now and ${isoTxt(S.isoEnd)} under the lights` : ""}. The max is the safety net: past it the picture gets darker instead of grainier, and you'll see it on the screen.` });
+      t1.push({ label: "Exposure compensation", value: ec.value, why: ec.why + " Turn zebras on at 100+ (95+ for faces): anything flashing is losing detail." });
+    }
+    if (doVideo) {
+      V = video(i, L);
+      if (!doStills) big.push({ k: "Frame rate", v: `4K ${V.fps}p` }, { k: "Shutter", v: V.flicker && L.where !== "sun" ? `1/${V.fps * 2}s` : sh(V.t) }, { k: "Aperture", v: fn(V.n) });
+      big.push({ k: "ND", v: V.nd >= 0.7 ? `${Math.round(V.nd)} stops` : "None" });
+      t1.push({ label: "Frame rate", value: `4K ${V.fps}p`,
+        why: V.slow ? "120p plays back at a quarter speed in a 30p edit: slow-motion goals and finishes. Many hybrid bodies crop the frame (about 1.5x) and soften the picture at 4K 120p: check yours in the backyard, and drop to 4K 60p if it does." : "60p is smooth for fast play and still gives 2x slow motion in a 30p reel." });
+      t1.push({ label: "Shutter (180° rule)", value: V.flicker ? (L.where === "sun" ? `${sh(V.t)} in daylight, ${shF(V.fps)} under the lights` : shF(V.fps)) : sh(V.t),
+        why: `Twice the frame rate gives natural motion blur: faster looks choppy and staccato, slower smears.` + (V.flicker ? ` Under LED lights on 60 Hz power (the US), set the variable shutter to exactly 1/${V.fps * 2} instead of ${sh(V.t)}: it's in step with the lights' pulse, so no rolling bands.` : "") });
+      t1.push({ label: "ND filter", value: V.nd >= 0.7 ? `About ${Math.round(V.nd)} stops (ND${2 ** Math.round(V.nd)})` : "Not needed",
+        why: V.nd >= 0.7
+          ? `To hold ${sh(V.t)} at ${fn(V.n)} and ISO ${V.base} in ${lightName(i, L)}, the light has to come down ${V.nd.toFixed(1)} stops.` + (i.filter === "vnd" ? (V.nd > 6 ? " That's past the clean range of most variable NDs (about 6 stops before the X pattern): stop down to f/5.6 to cut 1–2 stops instead." : " Your VND covers it.") : " Without an ND, you'd need a very fast shutter (choppy, staccato motion) or f/11 and more (no background blur). A variable ND is the fix.")
+          : `The light is low enough to shoot ${sh(V.t)} at ${fn(V.n)} without one.` });
+      t1.push({ label: "Picture profile", value: V.log ? `Log profile, base ISO ${V.base}, expose +1 to +1.7 over the meter` : adv ? "Neutral / standard profile (no log)" : "Standard profile",
+        why: V.log ? "Harsh sun puts bright white jerseys next to deep shade: log keeps both, but needs grading, and its noise shows unless exposed generously (zebras on the brightest shirt at 94–100)." : L.where !== "sun" ? "Under artificial light the scene has little range, and log only adds noise: a standard profile looks right straight out of camera." : "Soft or changing light doesn't need log's range, and a standard profile is ready to post without grading." });
+    }
+    if (i.mode === "hybrid") {
+      t1.push({ label: "Mode dial split (recall slots 1 / 2 / 3)", value: "1 = Stills action · 2 = Stills backup · 3 = Video",
+        why: hybridSplit(i, S, V, L) });
+    }
+    t1.forEach((x) => Object.assign(x, teach(x.label, i, S, V)));
+    tiers.push({ id: 1, title: "Exposure & motion", badge: "Non-negotiable", items: t1 });
+
+    // Tier 2: autofocus and drive
+    const t2 = [];
+    t2.push({ label: "Focus mode", value: doStills ? "AF-C (continuous)" : "Continuous AF",
+      why: "The focus follows your athlete right up to the frame. AF-S locks once, and a player running at you leaves that distance in a second." });
+    const area = i.sport === "baseball" && i.framing === "single"
+      ? { v: "Tracking: Flexible Spot (S), pre-focused at the bag", why: "Base plays happen at a spot you know: half-press on the bag before the throw, so the focus is already there when the runner slides in." }
+      : i.framing === "single"
+        ? { v: "Tracking: Expanded Flexible Spot", why: "Start the box on your athlete and it follows them; the ring of points around it catches them if they slip out of the box. It picks one distance: theirs." }
+        : { v: "Tracking: Zone", why: "Groups and fast balls move unpredictably: the camera picks the nearest face inside your zone, so you frame the play instead of chasing one player." };
+    t2.push({ label: "Focus area", value: area.v, why: area.why });
+    t2.push({ label: "Subject recognition", value: "Human · Eye priority (Auto eye)",
+      why: "The camera finds faces and eyes inside your box and holds them as they turn: it's the single biggest jump in keeper rate on a modern body." });
+    t2.push({ label: "AF tracking sensitivity", value: `${s.sens} (${["", "Locked On", "Locked On", "Standard", "Responsive", "Responsive"][s.sens]})`, why: s.sensWhy });
+    if (doStills) {
+      t2.push({ label: "Drive mode", value: i.sport === "track" || i.sport === "baseball" ? "Hi+ for predictable moments, Hi for tracking" : "Hi (not Hi+)",
+        why: "On most hybrid bodies Hi+ shoots the most frames but shows the last frame taken instead of live action, so you follow a slideshow and lose the player on a change of direction. Hi keeps the viewfinder live." + (i.sport === "track" || i.sport === "baseball" ? " For a sprinter in a lane or a swing at the plate, the path is known: Hi+ is worth it." : "") });
+      if (L.where !== "sun" || i.time === "6pm" || i.sport === "baseball") {
+        t2.push({ label: "Shutter type", value: "Mechanical (anti-flicker on)",
+          why: (L.where !== "sun" || i.time === "6pm" ? "Under LEDs, the electronic shutter on most non-stacked sensors records dark bands and color shifts; the mechanical shutter with anti-flicker times each frame to the lights' peak." : "")
+            + (i.sport === "baseball" ? " The electronic shutter bends a fast bat (rolling shutter): mechanical keeps it straight." : "") });
+      }
+      if (adv) t2.push({ label: "Back-button focus", value: "AF-ON on the thumb, the shutter button only shoots",
+        why: "Hold the thumb to track, let go to keep the focus where it is when a player crosses in front: no refocusing on the referee." });
+    }
+    if (doVideo) {
+      t2.push({ label: "AF transition speed / subject shift", value: "Transition 5–7 (fast) · Shift 4–5 (responsive)",
+        why: "A player running at you changes distance fast: a slow transition always lags behind them, and a low shift sensitivity leaves the focus on the background (the Evaluate tab finds exactly this in clips)." });
+    }
+    t2.forEach((x) => Object.assign(x, teach(x.label, i, S, V)));
+    tiers.push({ id: 2, title: "Autofocus & drive", badge: "Lock it in", items: t2 });
+
+    // Tier 3: no surprises
+    const g3 = game(i), yours = [];
+    if (g3.spot) yours.push({ level: "tip", title: `Your spot: ${g3.spot.label.toLowerCase()}`, text: g3.spot.tip });
+    if (g3.goal) yours.push({ level: "tip", title: `Your shot: ${g3.goal.label.toLowerCase()}`, text: g3.goal.tip });
+    tiers.push({ id: 3, title: "No surprises", badge: "Warnings", items: [...warnings(i, L, S, V), ...yours] });
+
+    // Tier 4: readiness
+    tiers.push({ id: 4, title: "Day-before & warmup", badge: "Checklist", checklist: checklist(i, S, V) });
+
+    return { inputs: i, name: name(i), big, tiers, light: L, numbers: { stills: S, video: V }, summary: summary(i, L), ideal: ideal(i, L, S, V) };
+  }
+
+  // Why not the alternative, and how each setting leans on the others: one line each, with this game's numbers ----
+  function teach(label, i, S, V) {
+    const s = SPORTS[i.sport], g = game(i), iso = (x) => isoTxt(Math.max(100, x));
+    const run = 7 * g.speed;  // m/s: a player at full speed
+    // motion blur on the sensor, in full-size pixels (pixel pitch: about 5.1 µm full frame, 3.9 µm APS-C)
+    const blurPx = (t) => Math.max(1, Math.round(run * t * S.f / S.d / (i.sensor === "ff" ? 0.0051 : 0.0039)));
+    const T = {
+      "Shutter speed (floor)": () => ({
+        not: `Not ${sh(S.t * 2)}: it saves a stop of ISO (${iso(S.iso / 2)}), but a sprinting player at ${S.d} m smears about ${blurPx(S.t * 2)} px at full size instead of ${blurPx(S.t)}: feet, hands and the ball go soft.`,
+        ties: `The three share one exposure: ${sh(S.t)} → ${sh(S.t / 2)} costs a stop, paid in ISO (${iso(S.iso)} → ${iso(S.iso * 2)}) or in a wider aperture.` }),
+      "Aperture": () => {
+        const dz = (n) => cm(depth(n, S.f, S.d, S.c)), next = STOPS[STOPS.indexOf(stopUp(S.n)) + 3];
+        const not = i.framing === "single"
+          ? (S.n < 5.6 ? `Not f/5.6: the sharp zone grows from ${dz(S.n)} to ${dz(5.6)}, but the background sharpens and the ISO climbs ${(2 * log2(5.6 / S.n)).toFixed(1)} stops (to ${iso(S.iso * (5.6 / S.n) ** 2)}).` : `Not wider: f/5.6 is as wide as this lens opens; an f/2.8 lens would melt the background and save 2 stops of ISO.`)
+          : (S.n > i.aperture ? `Not ${fn(i.aperture)} (wide open): the zone is only ${dz(i.aperture)} at ${S.d} m, and a ${cm(s.depth)}-deep group goes half soft.` : next ? `Not ${fn(next)}: a deeper zone (${dz(next)}), but every stop doubles the ISO (${iso(S.iso * (next / S.n) ** 2)}).` : `Not narrower: every stop doubles the ISO.`);
+        return { not, ties: "The aperture sets the sharp zone and half the light: the wider it is, the less the shutter and ISO have to give." };
+      },
+      "ISO": () => ({ not: "Not Auto ISO: a fixed ISO means you choose the grain, not the camera. When the light drops, add one stop of ISO for each stop lost.",
+        ties: `ISO comes last: the shutter (motion) and the aperture (sharp zone) are set first, and ISO makes up what the light doesn't give. Each doubling is one stop.` }),
+      "Auto ISO guardrails": () => ({ not: "Not a fixed ISO: the light changes across the field and through the game; Auto ISO follows it while the shutter and aperture stay where the motion and focus need them.",
+        ties: "Use M with Auto ISO: exposure compensation then moves the ISO, never your shutter or aperture." }),
+      "Exposure compensation": () => ({ not: "Not 0: the meter makes every scene average gray, so white kit comes out dull and dark kit too bright.",
+        ties: "In M with Auto ISO, compensation nudges the ISO. In full manual (fixed ISO) it does nothing: change the ISO yourself." }),
+      "Frame rate": () => V.fps === 120
+        ? { not: "Not 60p: only 2x slow motion in a 30p edit.", ties: "The frame rate sets the shutter: 120p wants 1/240, a stop less light than 60p, so the ISO doubles under lights." }
+        : { not: "Not 120p: on many bodies it crops and softens the picture, and 1/240 costs a stop of light.", ties: "The frame rate sets the shutter: 60p wants 1/120." },
+      "Shutter (180° rule)": () => ({ not: "Not a stills speed (1/1000 and up): each frame is sharp, but motion plays back choppy, like a flip book.",
+        ties: "The frame rate locks the shutter, so the aperture, the ND and the ISO do all of the exposure in video." }),
+      "ND filter": () => V.nd >= 0.7
+        ? { not: `Not f/11 instead: stopping down that far kills the background blur and softens the picture (diffraction).`, ties: "Each stop of ND is a stop the shutter doesn't have to climb: it's how the 180° rule survives sunlight." }
+        : { not: "Not an ND here: it would only push the ISO up.", ties: "Without an ND, the aperture and ISO carry the exposure at the 180° shutter." },
+      "Picture profile": () => V.log
+        ? { not: "Not standard: the white shirts or the shade would clip in this light.", ties: `Log's base ISO is ${V.base}: higher than standard's 100, so the ND needs ${log2(V.base / 100).toFixed(0)} stops more in sun.` }
+        : { not: "Not log: this light doesn't need its range, and log's noise shows when it's dark.",
+            ties: V.flicker && i.time !== "6pm" ? "Under lights there's little range to save: standard's colors are ready to post, and its lower base ISO keeps the noise down." : "Base ISO 100 means fewer ND stops in the sun, and a picture ready to post." },
+      "Mode dial split (recall slots 1 / 2 / 3)": () => ({ not: "Not one setup for everything: a stills shutter makes choppy video, a video shutter blurs stills.",
+        ties: "Each slot stores the shutter, aperture, ISO, focus area and drive together: one turn switches them all." }),
+      "Focus mode": () => ({ not: `Not AF-S: it locks once, and a player running ${run.toFixed(0)} m/s leaves a ${S ? cm(depth(S.n, S.f, S.d, S.c)) : "thin"} sharp zone in a fraction of a second.`,
+        ties: "AF-C moves the focus; the focus area decides who it follows." }),
+      "Focus area": () => ({ not: i.framing === "group" ? "Not a single spot: plays move too fast to keep one small box on one player." : i.sport === "baseball" && i.framing === "single" ? "Not tracking the runner: the bag doesn't move, so focus there first." : "Not Zone: Zone grabs the nearest face, often the defender in front of your player.",
+        ties: "With subject recognition on, the camera finds the eye inside this area and stays on it." }),
+      "Subject recognition": () => ({ not: "Not off: without it the camera focuses on whatever is nearest in the box, usually the jersey number, not the eyes.",
+        ties: "Needs AF-C and a tracking area: it only follows the eye inside the area you pick." }),
+      "AF tracking sensitivity": () => ({ not: s.sens <= 2 ? "Not Responsive (4–5): it jumps to the first player who crosses in front." : s.sens >= 4 ? "Not Locked On (1–2): it's slow to follow a runner whose distance changes fast." : "Not 1–2 or 4–5: Locked On misses the switch to the ball carrier, Responsive jumps to every passer-by.",
+        ties: "Pairs with the area: a small spot can be stubborn (low numbers); a wide Zone wants it livelier." }),
+      "Drive mode": () => ({ not: "Not Lo or Mid: fewer frames per second miss the peak moment between frames.",
+        ties: `More frames don't fix a slow shutter: ${S ? sh(S.t) : "the shutter"} makes each frame sharp, the burst picks the moment.` }),
+      "Shutter type": () => ({ not: "Not electronic: on most non-stacked sensors it bands under LEDs and bends fast bats and arms.",
+        ties: "Anti-flicker can slow the burst slightly: it waits for the lights' brightest moment for each frame." }),
+      "Back-button focus": () => ({ not: "Not half-press: the camera refocuses every time you shoot, even when a referee crosses in front.",
+        ties: "Pairs with AF-C: hold to track, let go to freeze the focus where it is." }),
+      "AF transition speed / subject shift": () => ({ not: "Not the slow defaults: they're made for gentle, cinematic pulls and lag behind a player running at you.",
+        ties: "Pairs with face and eye detection: the eye says who to follow, these say how fast." }),
+    };
+    return T[label] ? T[label]() : {};
+  }
+
+  // The ideal setup: everything they told us, against what this game really needs --------------------------
+  const IDEAL_TAGS = { right: "Right on", over: "More than you need", short: "Short", upgrade: "Worth upgrading", plan: "The ideal" };
+  function ideal(i, L, S, V) {
+    const s = SPORTS[i.sport], g = game(i), ff = i.sensor === "ff", out = [];
+    const add = (tag, title, text) => out.push({ tag, label: IDEAL_TAGS[tag], title, text });
+    const d = g.spot ? g.spot.dist : s.dist, close = g.spot ? g.spot.near : Math.max(3, Math.round(s.dist / 4));
+    const H = ff ? 24 : 15.6;  // sensor height, mm (landscape)
+    // reach: the frame height a player needs (knees up for one player, two or three players across for a group)
+    const frame = i.framing === "single" ? g.h * 0.75 : 2.7, what = i.framing === "single" ? "a player from the knees up" : "two or three players";
+    const need = d * H / frame, covers = d * H / i.focal, fill = Math.min(100, Math.round(g.h / covers * 100));
+    const needTxt = `${Math.round(need / 10) * 10}mm`;
+    const At = g.spot ? `At about ${d} m (${g.spot.label.toLowerCase()})` : `At a typical ${s.label.toLowerCase()} distance (about ${d} m)`;
+    const fills = fill >= 100 ? `a ${cm(g.h)} player is taller than the frame` : `a ${cm(g.h)} player fills about ${fill}% of it`;
+    if (i.focal >= need * 2.2) add("over", `${i.focal}mm is more reach than ${d} m needs`,
+      `${At}, ${i.focal}mm frames a picture only ${cm(covers)} tall: a face, not a play, and the action keeps leaving the frame. About ${needTxt} frames ${what}. Zoom back to that, or bring a ${need <= 220 ? "70-200mm" : "100-400mm"}: lighter, and at the same aperture it gathers the same light.`);
+    else if (i.focal < need * 0.6) add("short", `${i.focal}mm is short for ${d} m`,
+      `${At}, ${i.focal}mm frames ${cm(covers)} of height: ${fills}. About ${needTxt} would frame ${what}. Until then, crop in the edit (it costs pixels: a crop to fill keeps about ${Math.max(1, Math.round(((i.focal / need) ** 2) * (ff ? 33 : 26)))} MP)${ff ? ", or turn on the body's APS-C crop mode for 1.5x reach" : ""}, and wait for plays on your side.`);
+    else add("right", `${i.focal}mm fits ${d} m`, `${At}, about ${needTxt} frames ${what}, and your ${i.focal}mm covers it, with room to zoom out for the group plays.`);
+    if (close < 6 && i.focal >= 400) add("plan", `The plays right in front of you (${close} m)`, `At ${close} m even the short end of a long zoom (often 100–150mm) frames only a face. The ideal setup is a second body (or a quick swap) with a 24-70mm for what happens at your feet: celebrations, the bench, the play that comes to you.`);
+    // light: does the aperture fit it?
+    if (S) {
+      const Lw = Math.min(L.start, L.end), t = S.t, at = (n) => Math.max(100, isoFor(n, t, Lw));
+      const now = at(i.aperture), comfy = S.comfy;
+      if (now > comfy) {
+        const opts = [2.8, 1.8].filter((n) => n < i.aperture - 0.05).map((n) => `${n === 1.8 ? "an f/1.8 prime (85mm or 135mm)" : "an f/2.8 zoom"} at ${isoTxt(at(n))}`);
+        add("upgrade", `Your f/${i.aperture} lens works hard in this light`, `At ${sh(t)}, ${fn(i.aperture)} needs ${isoTxt(now)} ${L.end < L.start ? "once the lights take over" : "here"}, past the clean limit (${isoTxt(comfy)}) for ${ff ? "a Full-Frame" : "an APS-C"} Hybrid Body. ${opts.length ? `The same shot with ${opts.join(", or ")}. Each stop wider halves the ISO: it's the one upgrade that changes night and indoor games.` : "You already have the fastest glass: use a denoiser and give the shutter a third of a stop if the players allow."}`);
+      } else if (i.aperture <= 2.8 && at(4) <= 400 && L.end === L.start) {
+        add("over", `f/${i.aperture} is more light than this game needs`, `In ${lightName(i, L)} an f/4 lens would shoot ${sh(t)} at ${isoTxt(at(4))}: the same clean picture. Keep the f/2.8 for the background blur and the evening games; if you're choosing a lens for day games, an f/4 zoom is about half the weight.`);
+      } else add("right", `${fn(i.aperture)} handles this light`, `${sh(t)} at ${fn(i.aperture)} lands at ${isoTxt(now)}${L.end < L.start ? " at the darkest part of the game" : ""}: clean on ${ff ? "a Full-Frame" : "an APS-C"} Hybrid Body.`);
+      if (!ff && now > 3200) add("upgrade", "A full-frame sensor would buy about a stop", `A full-frame sensor gathers more light per picture: at ${isoTxt(now)} it shows about the grain your APS-C body shows at ${isoTxt(now / 2)}. For a season of night games, it's the second upgrade after faster glass.`);
+    }
+    if (V && V.nd >= 2 && i.filter !== "vnd") add("upgrade", "Video in this light wants an ND", `Daylight video at ${sh(V.t)} needs about ${Math.round(V.nd)} stops cut. A variable ND (2–6 stops) is the one accessory that makes the 180° shutter possible in sun.`);
+    if (S && i.filter === "vnd" && !V) add("over", "The VND stays home", "For stills you control the light with the shutter: the ND only costs light and adds glass that flares under the lights.");
+    // position
+    const best = { soccer: "field level on the end line or the sideline between the corner and the box, on the half your team attacks",
+      baseball: "the photo well on the third-base side (first-base side for a left-handed batter)", track: "the infield at the end of the home straight",
+      football: "the sideline 10–15 m ahead of the line of scrimmage, the end zone in the red zone", basketball: "the baseline, to one side of the hoop" }[i.sport];
+    const back = g.spot && g.spot === Object.values(GAME[i.sport].spot)[2];  // the stands: the third spot of each sport
+    add(back ? "plan" : "right", "Where the ideal shooter stands",
+      `For ${s.label.toLowerCase()}, ${best}: the action comes toward you, so you get faces.`
+      + (back ? " From the stands, the tips in Tier 3 get the most out of it; ask the coach or the league about field access, it's often a yes for team parents who ask."
+        : g.spot ? " You're there, or close to it." : " Answer the optional game questions with where you can stand, and the reach above is worked out from there."));
+    const worst = out.find((x) => x.tag === "short") || out.find((x) => x.tag === "upgrade");
+    const extra = out.filter((x) => x.tag === "over");
+    const verdict = worst ? `The one thing that would change this game the most: ${worst.title[0].toLowerCase() + worst.title.slice(1)}.`
+      : extra.length ? "Your kit covers this game, with some to spare: you could carry less." : "Your kit fits this game: nothing to buy, everything to practice.";
+    return { verdict, items: out };
+  }
+
+  function lightName(i, L) {
+    if (L.where === "gym") return "a typical gym (EV 7–8)";
+    if (L.where === "stadium") return "typical stadium lights (EV 8–9)";
+    return `${SKIES[i.sky].label.toLowerCase()} at ${TIMES[i.time].label} (EV ${L.start})`;
+  }
+
+  function summary(i, L) {
+    const s = SPORTS[i.sport];
+    return `${s.label} · ${MODES[i.mode].label} · ${i.sensor === "ff" ? "Full-Frame" : "APS-C"} Hybrid Body · ${APERTURES[i.aperture].label} at ${i.focal}mm · ${FRAMING[i.framing].label} · ${TIMES[i.time].label}${L.where === "sun" ? `, ${SKIES[i.sky].label.toLowerCase()}` : ""} · ${FILTERS[i.filter].label} · ${LEVELS[i.level].label}`;
+  }
+
+  function hybridSplit(i, S, V, L) {
+    const one = S ? `${sh(S.t)}, ${fn(S.n)}, ${i.level === "advanced" ? isoTxt(Math.max(100, S.iso)) : "Auto ISO"}, ${i.framing === "single" ? "Expanded Flexible Spot" : "Zone"}, Hi` : "";
+    const two = L.end !== L.start
+      ? `the same for under the lights: ${S ? `${sh(Math.max(S.t, SPORTS[i.sport].minShutter || 1 / 1000))}, ${fn(i.aperture)}, Auto ISO max ${S.ceiling}` : ""}`
+      : i.framing === "single"
+        ? `the group version: ${S ? fn(Math.max(S.n, 5.6)) : "f/5.6"}, Zone, for when the play bunches up`
+        : `the isolation version: ${fn(i.aperture)}, Expanded Flexible Spot, for the one-on-ones`;
+    const three = V ? `4K ${V.fps}p, ${V.flicker && L.where !== "sun" ? `1/${V.fps * 2}s` : sh(V.t)}, ${fn(V.n)}${V.nd >= 0.7 ? `, ND about ${Math.round(V.nd)} stops` : ""}` : "";
+    return `Slot 1: ${one}. Slot 2: ${two}. Slot 3 (or the movie position): ${three}. Register each in the camera's memory (MR) slots: switching is one turn of the dial, about half a second, and video settings stay separate from stills, so the 180° shutter never leaks into your stills.`;
+  }
+
+  function warnings(i, L, S, V) {
+    const w = [], add = (level, title, text) => w.push({ level, title, text });
+    const ff = i.sensor === "ff";
+    if (i.time === "6pm") {
+      add("critical", "The light falls off a cliff", `From golden hour to dusk you lose 2–3 stops in about 30 minutes${S ? `: Auto ISO climbs from about ${isoTxt(Math.max(100, S.iso))} to ${isoTxt(S.isoEnd)}` : ""}. Check the ISO every few minutes; switch to your lights slot (2) the moment the stadium lights carry the field.`);
+      add("warn", "Two kinds of light at once", "Warm, low sidelight from the sun mixes with cool LED from the towers. Faces go orange on one side and blue on the other for 15–20 minutes. Shoot the side of the field where one light wins.");
+      add("warn", "Flicker and banding", "When the LEDs come on: anti-flicker on, mechanical shutter for stills" + (V ? `, exactly 1/${V.fps * 2} for video` : "") + ". A shutter out of step with 60 Hz lights paints dark bands through the frame.");
+      add("tip", "Lock the white balance", "Auto WB swings between frames as the sky changes, and a burst won't match. Use 5500K in sun, then about 4000–4500K (older lights) or 5000–5600K (LED) under the towers: or set a custom WB off a white jersey once the lights take over.");
+    }
+    if (i.time === "8am") {
+      add("warn", "Low sun flare", "The sun is 15–25° up: shoot with it behind you or to the side, lens hood on. Backlit is beautiful (rim light on hair and spray off the turf) but needs about +1 EV and kills contrast.");
+      add("warn", "Sun and shade on one field", "Sunlit turf next to a shaded sideline is 3–4 stops apart. Expose for faces in the sun; a player stepping into the shade needs Auto ISO or a quick adjustment.");
+      add("warn", "Condensation", "Stepping out of an air-conditioned car into humid morning air fogs the front and rear glass, and it can take 15 minutes to clear. Bring the bag out 20 minutes early, zipped, so the gear warms up first.");
+      add("tip", "Squinting into the sun", "Players facing low sun squint. Find the end of the field where the sun is at their side, not in their eyes.");
+    }
+    if (i.time === "noon" && i.sky !== "overcast") {
+      add("warn", "Eye-socket and cap-brim shadows", "Overhead sun leaves eyes in dark sockets and faces under cap brims black." + (i.sport === "baseball" ? " Baseball caps are the worst case: wait for the head to tilt up (a throw, a catch) or expose for the face." : "") + " +0.3 EV in the edit lifts them; don't push the whole frame up.");
+      add("warn", "The harshest contrast of the day", "White jerseys and deep shadows can't both fit: protect the whites (zebras), lift the shadows later. RAW gives you about 2 stops more to work with.");
+    }
+    if (i.time === "4pm" && i.sky !== "overcast") {
+      add("tip", "The best light of the day is coming", "Warm sidelight from about 4 PM: pick the sideline with the sun behind your shoulder and faces glow. Long shadows cross the field, so a player half in shadow needs a beat until they run out of it.");
+    }
+    if (i.sky === "overcast") {
+      add("tip", "A giant softbox", "Clouds flatten shadows and make colors and faces rich: the easiest light there is. But it's 2–3 stops darker than sun: raise the Auto ISO max a stop.");
+      add("warn", "Dull gray skies", "A white sky in the frame reads as dead gray or blown white. Shoot from a lower angle downward so the grass or the stands are the background, or frame tighter.");
+    }
+    if (i.sky === "mixed") {
+      add("warn", "The light changes 2 stops as clouds pass", "Even advanced shooters: use M with Auto ISO today. Fixed ISO will be 2 stops off half the game. Re-check the zebras after each change.");
+    }
+    if (L.where === "stadium") {
+      add("warn", "Pools of light", "Stadium towers light the field unevenly: the middle is a stop brighter than the corners and the sidelines. Players running from one into the other change exposure: Auto ISO covers it.");
+      add("tip", "Autofocus slows in the dark", "Below about EV 8 focus acquisition slows: start tracking earlier, and keep Eye AF on, which holds better than area tracking in low light.");
+    }
+    if (L.where === "gym") {
+      add("critical", "Cycling gym lights", "Many gym lights pulse with the power line: frames alternate brighter, darker and differently colored. Anti-flicker on, mechanical shutter, and expect 1/1000 at f/2.8 to need ISO 4000–8000.");
+      add("warn", "The white balance trap", "Gyms mix warm tungsten, cool LED and daylight from windows; Auto WB turns skin orange or green. Set a custom WB off a gray card or a white jersey at center court before tip-off.");
+      add("warn", "Tight baselines", `You're 2–8 m from the action. ${i.focal >= 200 ? `Your ${i.focal}mm lens is too long under the basket: ` : ""}a 24-70mm (or a 35mm) for under the basket, 70-200mm for the far end.`);
+      add("tip", "No flash", "Most leagues ban it, and it blinds players at the free-throw line.");
+    }
+    if (i.aperture === 5.6 && L.where !== "sun") {
+      add("critical", "Your lens is losing the light", `At f/5.6, ${sh(S ? S.t : 1 / 1000)} needs about ${isoTxt(isoFor(5.6, S ? S.t : 1 / 1000, L.end))}: past the clean range. Rent or borrow an f/2.8 zoom or a fast prime (an 85mm f/1.8 costs little): it's 2 stops, which is four times the light.`);
+    } else if (i.aperture === 5.6 && i.time === "6pm") {
+      add("warn", "Variable aperture at dusk", "Your lens is f/5.6 at the long end: the last 30 minutes of a dusk game run out of light first. Zoom wider (to its brighter end) as it gets dark.");
+    }
+    if (S && S.iso > S.comfy) {
+      add("critical", "The light won't freeze the action cleanly", `${sh(S.t)} at ${fn(S.n)} needs ${isoTxt(S.iso)}: grain will show. Keep the shutter (a blurred moment is a lost moment), shoot RAW and clean it up with a denoiser later.`);
+    }
+    if (i.filter === "vnd") {
+      add("warn", "VND: watch for the X", "Near full strength, and on lenses wider than about 24mm, variable NDs show a dark X across the frame (cross-polarization). Back off the dial a notch; if the X stays, swap to a fixed ND.");
+      add("critical", "VND off at dusk and indoors", "A forgotten VND costs 1.5–8 stops at the worst possible time. It comes off the moment the sun goes down or you walk inside.");
+      if (i.mode === "stills") add("tip", "Stills don't need a VND", "For stills you control light with the shutter: a VND just costs light and adds a glass surface for flare.");
+    }
+    if (i.filter === "cpl") {
+      add("warn", "CPL costs 1.5–2 stops", "Your Auto ISO will be higher than it looks. Remove it at dusk and indoors.");
+      add("tip", "Turning the polarizer", "Rotate it while looking at the turf: the sheen disappears and the green deepens. It works best with the sun at 90° to you; with the sun behind you it does little.");
+    }
+    if (i.filter === "uv" && L.where !== "sun") {
+      add("warn", "Clear filter under lights", "Point light sources bounce between the filter and the lens: ghost blobs in the frame. Take it off at night and indoors.");
+    }
+    if (doVideoNoND(i, V)) {
+      add("critical", "No ND in bright light", `Without an ND, the 180° shutter (${sh(V.t)}) is ${Math.round(V.nd)} stops too bright at ${fn(V.n)}. Either buy a VND before the game or shoot video at f/11+ (no background blur) or a fast shutter (choppy motion).`);
+    }
+    if (!ff) add("tip", "APS-C reach", `Your ${i.focal}mm frames like ${Math.round(i.focal * 1.5)}mm on full frame: a real advantage from the sideline. The flip side: about a stop less clean ISO, so keep the max a stop lower.`);
+    if (i.sport === "baseball") add("tip", "Know where the play goes", "Pre-focus on the base the runner is heading to, and frame the shortstop/second base for double plays. Through the pitcher's delivery, the batter's face is your shot, not the pitcher's back.");
+    if (i.sport === "soccer") add("tip", "Shoot toward the goal you're beside", "From the goal line or the corner, players come toward you: faces, not backs. Change ends at half time.");
+    if (i.sport === "track") add("tip", "The finish is fixed", "Pre-focus on the finish line or the take-off board and wait for them to arrive: Hi+ and a fixed point beat chasing.");
+    if (i.sport === "football") add("tip", "Stay ahead of the line of scrimmage", "Stand 10–15 yards downfield of the ball: the carrier runs toward you. Keep clear of the restricted area and the chains.");
+    const order = { critical: 0, warn: 1, tip: 2 };
+    return w.sort((a, b) => order[a.level] - order[b.level]);
+  }
+  const doVideoNoND = (i, V) => V && V.nd >= 2 && i.filter !== "vnd";
+
+  function checklist(i, S, V) {
+    const ff = i.sensor === "ff";
+    const day = [
+      { id: "format", text: "Format both cards in the camera (never on a computer). V60 or faster for stills bursts" + (V ? ", V90 for 4K " + V.fps + "p" : "") + "." },
+      { id: "space", text: storage(i, V, ff) },
+      { id: "batt", text: "Charge the main battery and a spare" + (V ? " (video burns a battery in about 90 minutes: bring two spares)" : "") + "." },
+      { id: "clean", text: "Clean the front and rear lens glass; check the sensor against a white sky at f/16 for dust spots." },
+      { id: "test", text: "Test your recall slots (1/2/3) in the backyard at the same time of day, and shoot a few frames of a moving subject." },
+      { id: "pack", text: "Pack lens cloths, a rain sleeve and a towel" + (i.filter !== "none" ? ", and the " + { vnd: "VND", cpl: "polarizer", uv: "UV filter" }[i.filter] : "") + "." },
+    ];
+    if (L_isLights(i)) day.push({ id: "fast", text: "Pack your fastest lens: under lights it's the difference between ISO 3200 and 12800." });
+    if (i.time === "8am") day.push({ id: "warmup", text: "Plan to take the bag out of the car 20 minutes early to beat condensation." });
+    if (V) day.push({ id: "audio", text: "Turn on the camera's mic and set levels: crowd noise and the whistle make a reel feel real." });
+    const site = [
+      { id: "burst", text: "Shoot test bursts during warmups, zoom in to 100%: are the eyes sharp?" },
+      { id: "zebra", text: "Zebras and the histogram: are the " + (i.kit === "dark" ? "faces bright enough against the dark kit" : "white jerseys clipping") + "?" },
+      { id: "wb", text: "Lock white balance: a custom WB off a gray card or a white jersey" + (i.time === "6pm" ? ", and again when the lights take over" : "") + "." },
+      { id: "spot", text: "Pick your spot: the sun behind you, the action coming toward you." },
+      { id: "settings", text: "Read your Tier 1 numbers off this sheet one last time." },
+    ];
+    return [{ title: "Day before", items: day }, { title: "On site, 15 minutes before", items: site }];
+  }
+  const L_isLights = (i) => i.time === "night" || i.time === "indoor" || i.time === "6pm";
+
+  function storage(i, V, ff) {
+    const raw = ff ? 35 : 25;  // MB, compressed RAW
+    const frames = i.mode === "video" ? 0 : i.mode === "hybrid" ? 1500 : 2500;
+    const stillGB = frames * raw / 1000;
+    const videoGB = V ? (V.fps === 120 ? 1.5 : 1.1) * (i.mode === "video" ? 40 : 15) : 0;  // GB a minute of 4K; minutes recorded
+    const total = Math.ceil((stillGB + videoGB) / 10) * 10;
+    const card = total <= 100 ? 128 : total <= 220 ? 256 : 512;
+    const parts = [frames ? `about ${frames.toLocaleString("en-US")} RAW frames (${Math.round(stillGB)} GB)` : "", V ? `about ${i.mode === "video" ? 40 : 15} minutes of 4K ${V.fps}p (${Math.round(videoGB)} GB)` : ""].filter(Boolean);
+    return `Plan for ${parts.join(" and ")}: about ${total} GB. A ${card} GB card in each slot, set to back up (stills) or relay.`;
+  }
+
+  // Exports ----------------------------------------------------------------------------------------
+  function markdown(bp, title, checked = {}) {
+    const lines = [`# ${title || bp.name}`, "", `_${bp.summary}_`, "", "**At a glance:** " + bp.big.map((b) => `${b.k} ${b.v}`).join(" · "), ""];
+    for (const t of bp.tiers) {
+      lines.push(`## Tier ${t.id}: ${t.title} (${t.badge})`, "");
+      for (const x of t.items || []) {
+        lines.push(x.level ? `- **${x.level === "critical" ? "CRITICAL" : x.level === "warn" ? "Warning" : "Tip"}: ${x.title}.** ${x.text}` : `- **${x.label}: ${x.value}.** ${x.why}`);
+        if (x.not) lines.push(`  - _Why not:_ ${x.not.replace(/^Not /, "")}`);
+        if (x.ties) lines.push(`  - _Works with:_ ${x.ties}`);
+      }
+      for (const g of t.checklist || []) {
+        lines.push(`### ${g.title}`, "");
+        for (const c of g.items) lines.push(`- [${checked[c.id] ? "x" : " "}] ${c.text}`);
+        lines.push("");
+      }
+      lines.push("");
+    }
+    lines.push("## The ideal setup for this game", "", `_${bp.ideal.verdict}_`, "");
+    for (const x of bp.ideal.items) lines.push(`- **${x.label}: ${x.title}.** ${x.text}`);
+    lines.push("");
+        lines.push("Made with Pregame in VS Digital Pro.");
+    return lines.join("\n");
+  }
+
+  function cheatSheet(bp, title, checked = {}) {
+    const e = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const tier = (t) => t.checklist
+      ? `<section><h2><span>${t.id}</span>${e(t.title)}</h2>${t.checklist.map((g) => `<h3>${e(g.title)}</h3><ul class="cl">${g.items.map((c) => `<li><label><input type="checkbox" ${checked[c.id] ? "checked" : ""}> ${e(c.text)}</label></li>`).join("")}</ul>`).join("")}</section>`
+      : `<section><h2><span>${t.id}</span>${e(t.title)} <em>${e(t.badge)}</em></h2><ul>${t.items.map((x) => x.level
+        ? `<li class="${x.level}"><b>${e(x.title)}</b> ${e(x.text)}</li>`
+        : `<li><b>${e(x.label)}</b><strong>${e(x.value)}</strong></li>`).join("")}</ul></section>`;
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title || bp.name)}</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#0B0F19;color:#eef2f7;font:15px/1.45 -apple-system,system-ui,sans-serif;padding:16px;max-width:760px;margin:auto}
+h1{font-size:20px;margin:4px 0}p.s{color:#94a3b8;font-size:12px;margin:0 0 14px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:16px}.big div{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:10px}
+.big small{display:block;color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:.06em}.big b{font-size:20px;color:#fbbf24}
+h2{font-size:15px;margin:18px 0 8px;display:flex;align-items:center;gap:8px}h2 span{background:#fbbf24;color:#0B0F19;border-radius:6px;padding:0 7px}h2 em{font-style:normal;color:#34d399;font-size:11px;text-transform:uppercase}
+h3{font-size:13px;color:#94a3b8;margin:12px 0 4px}ul{list-style:none;padding:0;margin:0}li{padding:8px 0;border-bottom:1px solid #1f2937}
+li b{display:block;font-size:12px;color:#94a3b8}li strong{font-size:16px}li.critical b{color:#fb7185}li.warn b{color:#fbbf24}li.tip b{color:#34d399}
+li.critical,li.warn,li.tip{font-size:13px}.cl li{font-size:14px}input{transform:scale(1.2);margin-right:6px}
+@media print{body{background:#fff;color:#000}.big div{background:#fff}.big b{color:#000}li{border-color:#ccc}}
+</style></head><body><h1>${e(title || bp.name)}</h1><p class="s">${e(bp.summary)}</p>
+<div class="big">${bp.big.map((b) => `<div><small>${e(b.k)}</small><b>${e(b.v)}</b></div>`).join("")}</div>
+${bp.tiers.map(tier).join("")}<section><h2><span>★</span>The ideal setup</h2><p class="s">${e(bp.ideal.verdict)}</p><ul>${bp.ideal.items.map((x) => `<li class="${x.tag === "short" || x.tag === "upgrade" ? "warn" : x.tag === "right" ? "tip" : ""}"><b>${e(x.label)}: ${e(x.title)}</b> ${e(x.text)}</li>`).join("")}</ul></section><p class="s" style="margin-top:18px">Pregame · VS Digital Pro</p></body></html>`;
+  }
+
+  return { GAME, GAME_QS, MODES, SPORTS, APERTURES, FOCALS, FRAMING, KITS, TIMES, SKIES, FILTERS, LEVELS, DEFAULTS,
+    normalize, build, name, markdown, cheatSheet, isoFor, ndStops, depth, sh, fn, isoTxt, cm, near, ISOS, STOPS, SHUTTERS };
+})();
+if (typeof module !== "undefined") module.exports = PregameRules;

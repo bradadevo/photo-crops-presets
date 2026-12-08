@@ -413,7 +413,7 @@ width), and **Words and banners size** makes them all smaller or bigger.
 Exporting a poster in other sizes lays it out again for each size's shape
 (nothing is cropped off), and export has a **Wide 16:9** size too.
 
-**Assessor tab** (next to Looks, Reel and Culling, or Tools → Assessor): how a video or
+**Evaluate tab** (formerly the Assessor; next to Looks, Reel and Culling, or Tools → Evaluate): how a video or
 photo was shot, what is holding it back, how to fix the file and what to change
 next time. No AI: the camera's own settings in the file, measurements of the
 picture, and plain rules.
@@ -424,7 +424,7 @@ picture, and plain rules.
   click **Assess this clip/photo**, **Assess (n)** for the ticked files or
   **Assess all**. **Stop** (or **Don't assess it**) takes waiting files back; the
   one under way finishes. A 4K video takes about a minute and a half per minute
-  of footage; a photo a second or two. Results are kept, so a file is assessed
+  of footage; a photo a few seconds. Results are kept, so a file is assessed
   once; after a restart, files you haven't assessed stay that way. A dropped file is
   copied into the app (two with one name are both kept); taking that one out of
   the list sends the app's copy to the Trash when the app next starts (your
@@ -436,6 +436,17 @@ picture, and plain rules.
   use, the changes that come up most (with how many files), the fixes that help
   most and which files to look at first; the Word report starts with the same
   summary.
+- **Focus on your subject** for a photo: every face is found (the app's own YOLO
+  models) and measured, and the card explains who is sharp, who isn't and why, with
+  this photo's numbers: how far each player was (from the size of their face), how
+  deep the sharp zone was at that focal length, aperture and distance (0.02 mm circle
+  of confusion on full frame: sharp at full size on 24-33 MP), who fell in front of or
+  behind it, whether it could be motion blur, how the focus mode and area played into
+  it, and what gets everyone sharp next time (the aperture, where to focus, and the
+  same exposure at that aperture). **Focus** on the picture marks each face green,
+  yellow or red with its distance; **Pick someone** if the sharpest face wasn't who
+  you meant. When the pure white is on the players' clothes, the exposure advice says
+  so. (`clipcheck/photofocus.py`)
 - **What's holding it back**, and for videos **when it happens**: a timeline of
   soft pans, shaky stretches, brightness jumps and too-dark or too-bright
   stretches; click one to see that frame, **Play this moment** to watch it.
@@ -481,6 +492,50 @@ picture, and plain rules.
   in a `Clip Analysis` folder next to the first file (a second report in the
   same minute gets its own name).
 The same checks run from Terminal in the clip-analyzer project.
+
+**Pregame tab** (before the game): seven questions (capture mode; sport; sensor, widest
+aperture and longest focal length; framing and team colors; time and sky; filter; experience), and three
+optional ones about that sport's game (where you can stand, which sets the distance; the shot you want most,
+which gets its own tip; who's playing, kids to adults, which scales the shutter floor with their speed), then a
+Gameday Blueprint from highest priority to lowest: 1 exposure and motion (shutter floor, aperture with the
+sharp zone worked out at your focal length and distance, ISO or Auto ISO limits, exposure compensation;
+for video the frame rate, the 180° shutter, the ND in stops and the picture profile; for hybrid a 1/2/3
+recall-slot split), 2 autofocus and drive, 3 warnings for the time, light, filter and sport, 4 a day-before
+and warmup checklist (ticks are kept), and last **The ideal setup for this game**: your kit against the game
+(reach for the distance, worked out from the frame a player needs: short, right, or more than you need; the
+aperture against the light, with what f/2.8 or an f/1.8 prime would do; full frame at night; the plays at your
+feet; where the ideal shooter stands) and a one-line verdict. The numbers come from the light (EV) for each time and sky and the
+standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,720 combinations).
+- **Teaching** (`web/pregame-learn.js`): every bit of jargon is tappable (zebras, stops, the 180° rule, Hi+,
+  ND…) for a plain explanation, a picture of it, what it means with this game's numbers and something to
+  try; **Glossary** lists them all. **Your numbers on the exposure triangle** trades stops live (ISO, motion,
+  sharp zone, grain); **Test yourself** asks three questions built from the blueprint.
+- **Playbooks** on the left: Save (named `Sport_Mode_Time_Weather_Date`, renamable), open, duplicate,
+  delete (Undo). Kept in `pregame.json` in the settings folder.
+- **Export**: the sideline cheat sheet as phone-screen pictures (1290 x 2796, cut between lines; made with
+  the Mac's own WebKit and Quartz in `studio/pdf.py`, under a second) for the iPhone's **Photos**: **Add to
+  Photos** (a Pregame album; iCloud Photos syncs it) or **AirDrop to iPhone** (an iPhone saves pictures
+  straight into Photos). Or a phone-shaped PDF for any phone, the page in the browser to print, or Markdown and
+  JSON. All into `~/Documents/Pregame` (never written over).
+- **See it on a real photo** (on the triangle) opens the Stops Lab at the blueprint's settings and light.
+- No brand or model names in its copy: "Full-Frame Hybrid Body", "APS-C Hybrid Body".
+
+**Stops Lab** (**Stops Lab** on an evaluated photo in Evaluate, or **See it on a real photo** in Pregame): the
+photo redrawn live on the graphics card at other settings, to see what a stop, an aperture or a shutter speed
+does. Once per photo (a few seconds, cached) `clipcheck/lab.py` finds the people and how far everything was,
+with no depth model: each person from their face size, the ground from the camera's height and a horizon set
+by where the people stand, the far background at 80 m. Then `web/lab.js`:
+- **The light** (this photo's, or noon, overcast, dusk, stadium, gym, or your Pregame light) and **the
+  triangle** (shutter, aperture, ISO or Auto ISO) with a meter in stops; an aperture past your lens is marked.
+- **Depth of field** from the thin-lens formula at each pixel's distance, minus the blur the photo already had
+  (the Lab can add blur, not remove it: **Show the sharp zone** hatches what would be sharper than the
+  original). Click the photo to focus there; the ruler shows the sharp zone against each player's distance.
+- **Motion**: the players at a walk, jog, run or sprint, across the frame or toward you; or **Pan with them**
+  (they stay sharp, the background streaks). **Grain** grows with ISO (more on APS-C); **Inspect** shows it
+  1:1. **Zebras** stripe pure white; hold Space for the original.
+- **What you're seeing** says it all in numbers (blur in pixels, the zone in meters, stops too bright or dark),
+  and five **Challenges** (freeze the play under the lights, both players sharp, melt the background, noon
+  without blown whites, pan with a runner) check their goals live.
 
 **Mute tab** (video noise reduction: it mutes the picture's grain, never the
 sound, which is copied as it is): one clip or many.
@@ -1103,7 +1158,7 @@ How the parts fit, in plain terms.
 - **Export** renders again from the full-size (16-bit when RAW) photo, in
   floating point to the end, then crops each size around the players, enlarges
   with AI when needed, and writes your credit into the file.
-- **Culling** (`cull/`), **Assessor** (`clipcheck/`) and **Find a player**
+- **Culling** (`cull/`), **Evaluate** (`clipcheck/`) and **Find a player**
   (`players.py`) are separate parts sharing the same photo understanding.
 - **Where things live**: settings, presets, logos and posters in
   `~/.config/photo-crops-presets`; caches (looks made, edited photos, assets) in
@@ -1136,7 +1191,7 @@ The Culling tab has two more, on a scratch folder of photo copies (never your ow
 `tests/ui/delete_click.py <out folder>` checks the **Delete rejects** box (the folder, ORIGINAL or
 copy, undo), with a Trash of its own; `tests/ui/cull_walk.py <event copy> <out folder>` walks the
 whole tab at 1440 × 900 and 1280 × 800 and writes its timings. The findings and fixes are in
-[CULLING_AUDIT.md](CULLING_AUDIT.md). The Assessor tab has `tests/ui/check_walk.py <folder of copies> <out folder>`
+[CULLING_AUDIT.md](CULLING_AUDIT.md). The Evaluate tab has `tests/ui/check_walk.py <folder of copies> <out folder>`
 (fixed copies, dropped files and reports never written over, one verdict, both window sizes);
 its findings are in [ASSESSOR_AUDIT.md](ASSESSOR_AUDIT.md).
 
@@ -1156,7 +1211,7 @@ photo_presets/
     server.py         Its local server: the session (photos, looks made, kept), the worker, the page's API
     web/              The page: index.html, app.css, app.js, edit.js, custom.js, background.js (no build step); fonts/
     cull.py           The Culling tab
-    check.py          The Assessor tab (named check in the code)
+    check.py          The Evaluate tab (named check in the code)
     macapp.py         vsdigitalpro-install-app: VS Digital Pro.app in ~/Applications
     share.py          AirDrop, Messages and Mail, the Mac's own share windows
   engine.py           Random and preset modes, previews, full-size export
@@ -1197,6 +1252,6 @@ photo_presets/
   app.py              The classic Gradio app (Tools: preset editor, Lightroom presets, assets)
   cli.py              vsdigitalpro-batch
   cull/               Culling: measuring every photo, ranking, your taste, crops, export, optional Gemini
-  clipcheck/          Assessor: how a video or photo was shot, fixes, reports
+  clipcheck/          Evaluate: how a video or photo was shot, fixes, reports
 tests/
 ```

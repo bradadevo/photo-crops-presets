@@ -21,12 +21,12 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from PIL import Image
 
-from photo_presets.clipcheck import analyze, fixes, moments, recommend, report, still
+from photo_presets.clipcheck import analyze, fixes, moments, photofocus, recommend, report, still
 from photo_presets.clipcheck import focus as focuscheck
 from photo_presets.clipcheck.advice import Advice
 
 router = APIRouter()
-VERSION = 5  # bump when the measurements change, so old results are measured again
+VERSION = 6  # bump when the measurements change, so old results are measured again
 _STATE = Path(os.environ["ALLPROPHOTO_STATE"]) if os.environ.get("ALLPROPHOTO_STATE") else None
 HOME = _STATE or Path("~/.config/photo-crops-presets").expanduser()
 LIST_FILE = HOME / "check.json"
@@ -211,6 +211,10 @@ def measure(path: str) -> dict:
     else:
         out["moments"] = []
         out["look"] = fixes.measure_look(path, "photo")
+        try:  # who is sharp and who isn't (people and faces found with the app's own models; measured once)
+            out["pfocus"] = photofocus.sample(path)
+        except Exception as x:  # (the rest of the assessment never depends on it)
+            print(f"check: photo focus: {type(x).__name__}: {x}", flush=True)
         shaky = 0.0
     out["suggested"] = fixes.suggest(r.kind, r.stats, out["look"], r.camera, shaky, path)
     keep.write_bytes(pickle.dumps(out))
@@ -220,7 +224,7 @@ def measure(path: str) -> dict:
 def _estimate(e: dict) -> float:
     """Seconds measuring takes (a 4K video about a third of its length; a photo a second or two)."""
     if e["kind"] == "photo":
-        return 2.5 if Path(e["path"]).suffix.lower() in still.RAW_EXTENSIONS else 1.5
+        return 6.0 if Path(e["path"]).suffix.lower() in still.RAW_EXTENSIONS else 4.5  # (finding the faces is most of it)
     from photo_presets.clipcheck.video import duration_of
     if "duration" not in e:
         e["duration"] = duration_of(e["path"])
@@ -246,13 +250,21 @@ def summary_line(r) -> str:
 def _focus(e: dict) -> dict | None:
     """Was the subject sharp, and why not: from the focus measurements, for the subject picked (or the
     one the camera followed). Worked out again only when the subject changes."""
-    s = e.get("focus")
-    if not s or e["kind"] != "video" or not e.get("result"):
+    if not e.get("result"):
         return None
     key = json.dumps(e.get("subject"), sort_keys=True)
     kept = e.get("_focus")
     if kept and kept[0] == key:
         return kept[1]
+    if e["kind"] == "photo":
+        if not e.get("pfocus"):
+            return None
+        a = photofocus.analyze(e["pfocus"], e["result"].camera, e.get("subject"))
+        e["_focus"] = (key, a)
+        return a
+    s = e.get("focus")
+    if not s:
+        return None
     st = e["result"].stats
     t, sp = np.array(st.times or [0.0]), np.array(st.speed or [0.0])
     a = focuscheck.analyze(s, e.get("subject"), lambda x: float(np.interp(x, t, sp)),
@@ -281,7 +293,9 @@ def _advice(e: dict) -> Advice:
     a = _focus(e)
     if not a or not a.get("finding"):
         return r.advice
-    findings = [a["finding"]] + [f for f in r.advice.findings if not (a["missed"] and f.startswith("No problems"))]
+    photo = e["kind"] == "photo"  # (the faces say more than the sharpest patch and the focus mode alone)
+    findings = [a["finding"]] + [f for f in r.advice.findings if not (a["missed"] and f.startswith("No problems"))
+                                 and not (photo and f.startswith(("The sharpest detail", "Focus mode")))]
     names = {x[0] for x in a["advice"]}
     settings = [tuple(x) for x in a["advice"]] + [x for x in r.advice.settings if x[0] not in names]
     return Advice(findings, settings, list(dict.fromkeys(a["habits"] + r.advice.habits)))
@@ -358,6 +372,10 @@ def detail(fid: int):
                             "picked": bool(e.get("subject")), "soft": focuscheck.SOFT, "sharp": focuscheck.SHARP}
     else:
         out["focus_spot"] = list(r.stats.focus_spot)
+        a = _focus(e)
+        if a and a.get("people"):
+            out["focus"] = {"photo": True, "people": a["people"], "story": a["story"], "finding": a["finding"],
+                            "missed": a["missed"], "zone": a["zone"], "picked": bool(e.get("subject"))}
     out["estimate"] = fixes.estimate_seconds(r.kind, settings, r.info)
     x = _rec_input(e)
     out["recommend"] = recommend.for_file(x["findings"], x["fixes_on"], x["settings"], x["habits"])

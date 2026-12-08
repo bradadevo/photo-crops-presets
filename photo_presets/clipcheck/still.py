@@ -70,11 +70,25 @@ def read_exif(path: str) -> dict:
         cam["focal_length"] = round(_ratio(tags["EXIF FocalLength"]) or 0) or None
     if "EXIF FocalLengthIn35mmFilm" in tags:
         cam["focal_length_35mm"] = int(_ratio(tags["EXIF FocalLengthIn35mmFilm"]) or 0) or None
+    if "EXIF LensSpecification" in tags:  # min and max focal length, and the widest aperture at each
+        try:
+            spec = [float(Fraction(v.num, v.den)) if hasattr(v, "num") else float(v) for v in tags["EXIF LensSpecification"].values]
+            if len(spec) == 4 and min(spec[2:]) > 0:
+                cam["lens_max_aperture"] = round(min(spec[2:]), 1)
+        except (TypeError, ValueError, ZeroDivisionError):
+            pass
     if "EXIF ExposureBiasValue" in tags:
         cam["exposure_compensation"] = _ratio(tags["EXIF ExposureBiasValue"])
     if (cam.get("make") or "").upper() == "SONY" and "MakerNote Tag 0x201C" in tags:
         code = int(_ratio(tags["MakerNote Tag 0x201C"]) or 0)
         cam["focus_area"] = SONY_AF_AREA.get(code, f"code {code}")
+    if (cam.get("make") or "").upper() == "SONY" and "MakerNote Tag 0x2027" in tags:  # the sensor's full size (px)
+        try:
+            v = [int(x) for x in tags["MakerNote Tag 0x2027"].values[:2]]
+            if min(v) > 0:
+                cam["sensor_px"] = (max(v), min(v))
+        except (TypeError, ValueError):
+            pass
     return {k: v for k, v in cam.items() if v not in (None, "")}
 
 

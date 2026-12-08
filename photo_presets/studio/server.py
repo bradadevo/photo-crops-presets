@@ -1168,6 +1168,10 @@ from photo_presets.studio import cull as _cull  # the Culling tab (pass 1 by the
 app.include_router(_cull.router)
 from photo_presets.studio import mute as _mute  # the Mute tab (video noise reduction: the picture's grain, never the sound)
 app.include_router(_mute.router)
+from photo_presets.studio import pregame as _pregame  # the Pregame tab (settings, warnings and a checklist for a game)
+app.include_router(_pregame.router)
+from photo_presets.studio import lab as _lab  # the Stops Lab (a photo redrawn at other settings, with real optics)
+app.include_router(_lab.router)
 _cull.SEND["looks"] = S.add_photos  # the Culling tab's keepers go into Looks
 
 
