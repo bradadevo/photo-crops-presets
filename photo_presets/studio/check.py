@@ -12,7 +12,7 @@ import pickle
 import subprocess
 import threading
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from queue import Queue
 
@@ -21,10 +21,12 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from PIL import Image
 
-from photo_presets.clipcheck import analyze, fixes, moments, recommend, report, still
+from photo_presets.clipcheck import analyze, fixes, moments, photofocus, recommend, report, still
+from photo_presets.clipcheck import focus as focuscheck
+from photo_presets.clipcheck.advice import Advice
 
 router = APIRouter()
-VERSION = 3  # bump when the measurements change, so old results are measured again
+VERSION = 6  # bump when the measurements change, so old results are measured again
 _STATE = Path(os.environ["ALLPROPHOTO_STATE"]) if os.environ.get("ALLPROPHOTO_STATE") else None
 HOME = _STATE or Path("~/.config/photo-crops-presets").expanduser()
 LIST_FILE = HOME / "check.json"
@@ -54,8 +56,8 @@ class Files:
             except (OSError, ValueError):
                 saved = []
             for e in saved:
-                if Path(e["path"]).exists():
-                    self._put(e["path"], e.get("id"), e.get("fixes"), e.get("fixed"))
+                if Path(e["path"]).exists():  # (assessed files come back from their saved results; nothing new starts)
+                    self._put(e["path"], e.get("id"), e.get("fixes"), e.get("fixed"), e.get("subject"), was=e.get("assessed"))
             threading.Thread(target=self._work, daemon=True).start()
         try:
             clear_leftovers()
@@ -64,20 +66,50 @@ class Files:
 
     def save(self):
         with self.lock:
-            data = [{"id": i, "path": e["path"], "fixes": e.get("fixes"), "fixed": e.get("fixed", [])}
-                    for i, e in self.items.items()]
+            data = [{"id": i, "path": e["path"], "fixes": e.get("fixes"), "fixed": e.get("fixed", []),
+                     **({"subject": e["subject"]} if e.get("subject") else {}),
+                     **({"assessed": True} if e["state"] != "new" or e.get("was") else {})} for i, e in self.items.items()]
         HOME.mkdir(parents=True, exist_ok=True)
         tmp = LIST_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=1))
         tmp.replace(LIST_FILE)
 
-    def _put(self, path: str, fid: int | None = None, saved_fixes=None, fixed=None) -> int:
+    def _put(self, path: str, fid: int | None = None, saved_fixes=None, fixed=None, subject=None,
+             assess: bool = False, was: bool = False) -> int:
+        """A file in the list. Adding never starts the assessment: only Assess does (or saved results, read back)."""
         fid = fid or self.next
         self.next = max(self.next, fid + 1)
-        self.items[fid] = {"id": fid, "path": path, "kind": analyze.kind_of(path), "state": "wait", "added": time.time(),
-                           "fixes": saved_fixes, "fixed": fixed or [], "job": None}
-        self.queue.put(fid)
+        go = assess or _cached(path)
+        self.items[fid] = {"id": fid, "path": path, "kind": analyze.kind_of(path), "state": "wait" if go else "new",
+                           "added": time.time(), "fixes": saved_fixes, "fixed": fixed or [], "job": None,
+                           "subject": subject, "was": bool(was) and not go}
+        if go:
+            self.queue.put(fid)
         return fid
+
+    def assess(self, ids: list[int]) -> list[int]:
+        """Start assessing these files (the ones not assessed yet, or that failed or were stopped)."""
+        self.load()
+        started = []
+        with self.lock:
+            for fid in ids:
+                e = self.items.get(fid)
+                if e and e["state"] in ("new", "failed"):
+                    e.update(state="wait", error=None, was=False)
+                    self.queue.put(fid)
+                    started.append(fid)
+        self.save()
+        return started
+
+    def stop(self, ids: list[int] | None = None) -> list[int]:
+        """Take waiting files back to "not assessed". The one being assessed right now finishes."""
+        self.load()
+        with self.lock:
+            stopped = [i for i, e in self.items.items() if e["state"] == "wait" and (not ids or i in ids)]
+            for i in stopped:
+                self.items[i]["state"] = "new"
+        self.save()
+        return stopped
 
     def add(self, paths: list[str]) -> list[int]:
         self.load()
@@ -98,7 +130,7 @@ class Files:
         while True:
             fid = self.queue.get()
             e = self.items.get(fid)
-            if not e or e["state"] == "done":
+            if not e or e["state"] != "wait":  # (stopped, removed or done meanwhile)
                 continue
             e["state"], e["started"] = "now", time.time()
             try:
@@ -114,6 +146,45 @@ F = Files()
 def _key(path: str) -> str:
     st = Path(path).stat()
     return hashlib.sha1(f"{path}|{st.st_size}|{st.st_mtime}|{VERSION}".encode()).hexdigest()[:20]
+
+
+def _cached(path: str) -> bool:
+    """Assessed before, with results saved for this very file and this version of the Assessor."""
+    try:
+        return (CACHE / f"{_key(path)}.pkl").exists()
+    except OSError:
+        return False
+
+
+def quick_facts(e: dict) -> list[str]:
+    """What can be read at once without assessing: the camera and settings (photos), or the clip's size and
+    length and the camera (videos). Kept, so it is read once."""
+    if "facts" in e:
+        return e["facts"]
+    facts = []
+    try:
+        if e["kind"] == "photo":
+            c = still.read_exif(e["path"])
+            facts = [" ".join(x for x in [c.get("make"), c.get("camera")] if x), c.get("lens", ""),
+                     f"f/{c['aperture']:g}" if c.get("aperture") else "", still.shutter_text(c["shutter"]) if c.get("shutter") else "",
+                     f"ISO {c['iso']}" if c.get("iso") else "", f"{c['focal_length']} mm" if c.get("focal_length") else ""]
+        else:
+            info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", e["path"]],
+                                             capture_output=True, text=True, timeout=20).stdout or "{}")
+            v = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), {})
+            tags = {k.lower(): val for k, val in (info.get("format", {}).get("tags") or {}).items()}
+            num, _, den = (v.get("avg_frame_rate") or "0/1").partition("/")
+            fps = float(num) / float(den or 1) if float(den or 1) else 0
+            dur = float(info.get("format", {}).get("duration") or 0)
+            e["duration"] = dur
+            facts = [" ".join(x for x in [tags.get("com.apple.quicktime.make") or tags.get("make"),
+                                          tags.get("com.apple.quicktime.model") or tags.get("model")] if x),
+                     f"{v.get('width')}×{v.get('height')}" if v.get("width") else "", f"{fps:.3g} fps" if fps else "",
+                     f"{dur:.1f} s" if dur else ""]
+    except Exception:
+        pass
+    e["facts"] = [f for f in facts if f]
+    return e["facts"]
 
 
 def measure(path: str) -> dict:
@@ -132,10 +203,18 @@ def measure(path: str) -> dict:
     if r.kind == "video":
         out["moments"] = moments.find(r.stats, r.info.fps, r.info.duration)
         out["look"] = fixes.measure_look(path, "video", r.info.duration)
+        try:  # was the subject sharp, and why not (people found with the app's own model; measured once)
+            out["focus"] = focuscheck.sample(path, r.info.width, r.info.height, r.info.duration)
+        except Exception as x:  # (the rest of the assessment never depends on it)
+            print(f"check: focus: {type(x).__name__}: {x}", flush=True)
         shaky = sum(m.end - m.start for m in out["moments"] if m.kind == "shaky") / max(0.1, r.info.duration)
     else:
         out["moments"] = []
         out["look"] = fixes.measure_look(path, "photo")
+        try:  # who is sharp and who isn't (people and faces found with the app's own models; measured once)
+            out["pfocus"] = photofocus.sample(path)
+        except Exception as x:  # (the rest of the assessment never depends on it)
+            print(f"check: photo focus: {type(x).__name__}: {x}", flush=True)
         shaky = 0.0
     out["suggested"] = fixes.suggest(r.kind, r.stats, out["look"], r.camera, shaky, path)
     keep.write_bytes(pickle.dumps(out))
@@ -145,11 +224,11 @@ def measure(path: str) -> dict:
 def _estimate(e: dict) -> float:
     """Seconds measuring takes (a 4K video about a third of its length; a photo a second or two)."""
     if e["kind"] == "photo":
-        return 2.5 if Path(e["path"]).suffix.lower() in still.RAW_EXTENSIONS else 1.5
+        return 6.0 if Path(e["path"]).suffix.lower() in still.RAW_EXTENSIONS else 4.5  # (finding the faces is most of it)
     from photo_presets.clipcheck.video import duration_of
     if "duration" not in e:
         e["duration"] = duration_of(e["path"])
-    return 4 + e["duration"] * 0.45
+    return 6 + e["duration"] * 1.6  # (the focus check is two thirds of it)
 
 
 def summary_line(r) -> str:
@@ -168,6 +247,60 @@ def summary_line(r) -> str:
     return " · ".join(b for b in bits if b)
 
 
+def _focus(e: dict) -> dict | None:
+    """Was the subject sharp, and why not: from the focus measurements, for the subject picked (or the
+    one the camera followed). Worked out again only when the subject changes."""
+    if not e.get("result"):
+        return None
+    key = json.dumps(e.get("subject"), sort_keys=True)
+    kept = e.get("_focus")
+    if kept and kept[0] == key:
+        return kept[1]
+    if e["kind"] == "photo":
+        if not e.get("pfocus"):
+            return None
+        a = photofocus.analyze(e["pfocus"], e["result"].camera, e.get("subject"))
+        e["_focus"] = (key, a)
+        return a
+    s = e.get("focus")
+    if not s:
+        return None
+    st = e["result"].stats
+    t, sp = np.array(st.times or [0.0]), np.array(st.speed or [0.0])
+    a = focuscheck.analyze(s, e.get("subject"), lambda x: float(np.interp(x, t, sp)),
+                           focuscheck.lens_from(e["result"].camera))
+    e["_focus"] = (key, a)
+    return a
+
+
+def _moments(e: dict) -> list:
+    """The problem moments, the subject out of focus among them."""
+    out = list(e.get("moments") or [])
+    a = _focus(e)
+    for r in (a or {}).get("runs", []):
+        if r["kind"] == "frame" and any(m.kind == "soft_pan" and min(m.end, r["end"]) - max(m.start, r["start"]) >
+                                        0.5 * (r["end"] - r["start"]) for m in out):
+            continue  # (already there as a soft pan)
+        label, detail = focuscheck.run_text(r)
+        out.append(moments.Moment("focus" if r["kind"] == "focus" else "frame_soft", r["start"], r["end"], label, detail,
+                                  (r["end"] - r["start"]) * (r["ratio"] or 1)))
+    return sorted(out, key=lambda m: m.start)
+
+
+def _advice(e: dict) -> Advice:
+    """The findings, settings and habits, with what the focus check found first."""
+    r = e["result"]
+    a = _focus(e)
+    if not a or not a.get("finding"):
+        return r.advice
+    photo = e["kind"] == "photo"  # (the faces say more than the sharpest patch and the focus mode alone)
+    findings = [a["finding"]] + [f for f in r.advice.findings if not (a["missed"] and f.startswith("No problems"))
+                                 and not (photo and f.startswith(("The sharpest detail", "Focus mode")))]
+    names = {x[0] for x in a["advice"]}
+    settings = [tuple(x) for x in a["advice"]] + [x for x in r.advice.settings if x[0] not in names]
+    return Advice(findings, settings, list(dict.fromkeys(a["habits"] + r.advice.habits)))
+
+
 def _settings(e: dict) -> dict:
     """The fixes as you set them (or as suggested)."""
     sug = {f["id"]: {"on": f["on"], "value": f["value"]} for f in e.get("suggested", [])}
@@ -176,21 +309,23 @@ def _settings(e: dict) -> dict:
 
 def _rec_input(e: dict) -> dict:
     """What the recommendations are made from: the findings, the fixes turned on, the settings and habits."""
-    r, on = e["result"], _settings(e)
-    return {"name": Path(e["path"]).name, "kind": r.kind, "findings": r.advice.findings,
+    r, on, adv = e["result"], _settings(e), _advice(e)
+    return {"name": Path(e["path"]).name, "kind": r.kind, "findings": adv.findings,
             "fixes_on": [f for f in e.get("suggested", []) if on.get(f["id"], {}).get("on")],
-            "settings": [list(s) for s in r.advice.settings], "habits": r.advice.habits}
+            "settings": [list(s) for s in adv.settings], "habits": adv.habits}
 
 
 def _row(e: dict) -> dict:
     out = {"id": e["id"], "name": Path(e["path"]).name, "path": e["path"], "kind": e["kind"], "state": e["state"],
            "error": e.get("error")}
+    if e["state"] == "new":
+        out.update(left=_estimate(e), was=e.get("was", False))
     if e["state"] in ("wait", "now"):
         est = _estimate(e)
         out["left"] = max(1, est - (time.time() - e.get("started", time.time()))) if e["state"] == "now" else est
     if e["state"] == "done":
         r = e["result"]
-        problems = [f for f in r.advice.findings if not f.startswith(("No problems", "Focus:", "Focus mode", "The sharpest detail"))
+        problems = [f for f in _advice(e).findings if not f.startswith(("No problems", "Focus:", "Focus mode", "The sharpest detail"))
                     and "fps: smooth motion" not in f and "holds up well" not in f]
         out.update(problems=len(problems), summary=summary_line(r), fixes_on=sum(1 for v in _settings(e).values() if v.get("on")))
         x = _rec_input(e)  # (the list says what "In short" says: one verdict, never two)
@@ -215,20 +350,32 @@ def detail(fid: int):
     e = F.get(fid)
     out = _row(e)
     if e["state"] != "done":
+        if e["state"] in ("new", "wait", "now"):
+            out["facts"] = quick_facts(e)
         return out
     r = e["result"]
     settings = _settings(e)
+    adv = _advice(e)
     out.update(
-        findings=r.advice.findings, advice=[list(s) for s in r.advice.settings], habits=r.advice.habits,
+        findings=adv.findings, advice=[list(s) for s in adv.settings], habits=adv.habits,
         camera=[list(x) for x in analyze.settings_rows(r)], measured=[list(x) for x in analyze.measurement_rows(r)],
-        moments=[{**asdict(m), "clock": moments.clock(m.start)} for m in e.get("moments", [])],
+        moments=[{**asdict(m), "clock": moments.clock(m.start)} for m in _moments(e)],
         fixes=[{**f, **settings.get(f["id"], {}), "suggested_value": f["value"]} for f in e.get("suggested", [])],
         width=r.info.width, height=r.info.height, fixed=e.get("fixed", []),
         raw=Path(e["path"]).suffix.lower() in still.RAW_EXTENSIONS)
     if r.kind == "video":
         out.update(duration=r.info.duration, fps=r.info.fps)
+        a = _focus(e)
+        if a and a.get("subject"):
+            out["focus"] = {"points": [{k: p[k] for k in ("t", "ratio", "state", "box", "named", "named_box", "in_focus", "focus_box")} for p in a["points"]],
+                            "runs": a["runs"], "finding": a["finding"], "missed": a["missed"], "sharpest": a["sharpest"],
+                            "picked": bool(e.get("subject")), "soft": focuscheck.SOFT, "sharp": focuscheck.SHARP}
     else:
         out["focus_spot"] = list(r.stats.focus_spot)
+        a = _focus(e)
+        if a and a.get("people"):
+            out["focus"] = {"photo": True, "people": a["people"], "story": a["story"], "finding": a["finding"],
+                            "missed": a["missed"], "zone": a["zone"], "picked": bool(e.get("subject"))}
     out["estimate"] = fixes.estimate_seconds(r.kind, settings, r.info)
     x = _rec_input(e)
     out["recommend"] = recommend.for_file(x["findings"], x["fixes_on"], x["settings"], x["habits"])
@@ -272,7 +419,37 @@ def remove(fid: int):
     F.save()
     if _dropped(e["path"]):  # the app's own copy of a dropped file: to the Trash when the app next starts (Undo works till then)
         _leftovers(add=e["path"])
-    return {"entry": {"id": fid, "path": e["path"], "fixes": e.get("fixes"), "fixed": e.get("fixed", [])}, "dropped": _dropped(e["path"])}
+    return {"entry": {"id": fid, "path": e["path"], "fixes": e.get("fixes"), "fixed": e.get("fixed", []), "subject": e.get("subject"),
+                      "assessed": e["state"] != "new" or e.get("was", False)},
+            "dropped": _dropped(e["path"])}
+
+
+@router.get("/api/check/file/{fid}/people")
+def people_at(fid: int, t: float = 0.0):
+    """The people found nearest time t (shares of the frame), how sharp each is next to the sharpest part
+    of the picture, and which one is the subject: for picking who should have been sharp."""
+    e = F.get(fid)
+    s = e.get("focus")
+    if not s or not s.samples:
+        return {"t": t, "people": []}
+    smp = min(s.samples, key=lambda x: abs(x.t - t))
+    a = _focus(e) or {}
+    mine = next((p["box"] for p in a.get("points", []) if abs(p["t"] - smp.t) < 1e-6), None)
+    return {"t": smp.t, "people": [{"box": list(p.box), "ratio": round(p.width / smp.best, 2) if p.width and smp.best else None,
+                                    "subject": mine is not None and tuple(p.box) == tuple(mine)} for p in smp.people]}
+
+
+@router.post("/api/check/file/{fid}/subject")
+async def set_subject(fid: int, req: Request):
+    """{t, x, y}: the person at that point (shares of the frame) at time t is the one who should have been
+    sharp; {} goes back to the one the camera followed."""
+    e = F.get(fid)
+    body = await req.json()
+    pick = {k: float(body[k]) for k in ("t", "x", "y")} if all(k in body for k in ("t", "x", "y")) else None
+    e["subject"] = pick
+    F.save()
+    a = _focus(e)
+    return {"ok": True, "found": bool(a and a.get("subject"))}
 
 
 @router.post("/api/check/restore")
@@ -284,7 +461,7 @@ async def restore(req: Request):
     _leftovers(drop=entry["path"])
     with F.lock:
         fid = F._put(entry["path"], entry.get("id") if entry.get("id") not in F.items else None,
-                     entry.get("fixes"), entry.get("fixed"))
+                     entry.get("fixes"), entry.get("fixed"), entry.get("subject"), was=entry.get("assessed", False))
     F.save()
     return {"id": fid}
 
@@ -424,10 +601,10 @@ def marks(fid: int):
 @router.get("/media/check/{fid}/moment/{i}.mp4")
 def moment_clip(fid: int, i: int):
     e = F.get(fid)
-    ms = e.get("moments") or []
+    ms = _moments(e)
     if not 0 <= i < len(ms):
         raise HTTPException(404)
-    dest = CACHE / "moments" / f"{_key(e['path'])}-{i}.mp4"
+    dest = CACHE / "moments" / f"{_key(e['path'])}-{ms[i].start:.2f}-{ms[i].end:.2f}.mp4"
     if not dest.exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
         fixes.moment_clip(e["path"], ms[i].start, ms[i].end, dest)
@@ -512,7 +689,7 @@ def _metrics(e: dict) -> dict:
         m["Grain"] = ("-" if s.grain_still is None else f"{s.grain_still:.2f}", _num(s.grain_still), "low")
         m["Biggest brightness swing (2 s)"] = (f"{s.brightness_swing:.0f} of 255", _num(s.brightness_swing), "low")
         m["Time panning fast"] = (f"{s.fast_share:.0%}", _num(s.fast_share), None)
-        ms = e.get("moments", [])
+        ms = _moments(e)
         shaky = sum(x.end - x.start for x in ms if x.kind == "shaky")
         m["Shaky moments"] = (f"{shaky:.1f} s", _num(shaky), "low")
         m["Problem moments"] = (str(len(ms)), len(ms), "low")
@@ -608,13 +785,13 @@ async def export(req: Request):
     name, n = f"{stem} - {time.strftime('%Y-%m-%d %H%M')}", 2
     while any((folder / f"{name}{x}").exists() for x in (".docx", ".csv")):  # (a second report that minute: its own file)
         name, n = f"{stem} - {time.strftime('%Y-%m-%d %H%M')} ({n})", n + 1
-    results = [e["result"] for e in es]
+    results = [replace(e["result"], advice=_advice(e)) for e in es]
     together = recommend.across([_rec_input(e) for e in es])
     extras = {}
     for e in es:
         on = _settings(e)
         extras[e["path"]] = {"moments": [{"clock": moments.clock(m.start), "label": m.label, "detail": m.detail}
-                                         for m in e.get("moments", [])],
+                                         for m in _moments(e)],
                              "fixes": [f for f in e.get("suggested", []) if on.get(f["id"], {}).get("on")]}
         x = _rec_input(e)
         extras[e["path"]]["recommend"] = recommend.for_file(x["findings"], x["fixes_on"], x["settings"], x["habits"])
@@ -626,6 +803,23 @@ async def export(req: Request):
     if what in ("csv", "both"):
         out.append(str(report.write_csv(results, folder / f"{name}.csv")))
     return {"files": out, "folder": str(folder)}
+
+
+@router.post("/api/check/assess")
+async def assess(req: Request):
+    """{ids}: assess these files (every file not assessed yet when none are given)."""
+    ids = (await req.json()).get("ids") or []
+    F.load()
+    if not ids:
+        with F.lock:
+            ids = [i for i, e in sorted(F.items.items(), key=lambda x: x[1]["added"]) if e["state"] == "new"]
+    return {"started": F.assess(ids)}
+
+
+@router.post("/api/check/stop")
+async def stop(req: Request):
+    """{ids}: don't assess these after all (all waiting files when none are given)."""
+    return {"stopped": F.stop((await req.json()).get("ids") or None)}
 
 
 @router.post("/api/check/add")

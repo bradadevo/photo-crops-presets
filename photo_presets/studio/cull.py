@@ -537,7 +537,7 @@ async def export_keepers(sid: int, req: Request):
         raise HTTPException(409, "Still busy with the last export")
     what = body.get("what", "copy")
     size = body.get("size") or sh.settings.get("size", "instagram")
-    versions = "".join(v for v in (body.get("versions") or "A") if v in "OABCD")
+    versions = "".join(v for v in (body.get("versions") or "O") if v in "OD") or "O"  # (just the crop, the AI touch-up)
     fit = body.get("fit") if body.get("fit") in export.FITS else "widen"
     by_label = bool(body.get("by_label"))  # copy: a folder for each label (Instagram, Album...) inside the folder
     shown = {int(k): tuple(v) for k, v in (body.get("crops") or {}).items() if v}  # the crops the Finish page showed
@@ -567,6 +567,9 @@ async def export_keepers(sid: int, req: Request):
                     a = C.ai.get(p["path"]) or {}
                     ai_crop = (tuple(a["crop"]), a.get("shape", "4:5")) if a.get("crop") else None
                     adjust_fn = (lambda img: ai.adjustments(img)) if "D" in versions else None
+                    mine = export.your_crop(C.marks.get(p["path"], {}).get("crop"), size)
+                    if size == "ai" and mine:  # (you moved the AI's crop: yours is used)
+                        ai_crop = None
                     crop = shown.get(p["id"]) if size != "ai" or not ai_crop else None
                     if crop is None and size != "ai":
                         crop = C.marks.get(p["path"], {}).get("crop")

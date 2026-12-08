@@ -354,18 +354,37 @@ def _look_dir(sid: int) -> Path:
     return LOOKS / str(sid)
 
 
+def _keep_exact(im: Image.Image, path: Path) -> None:
+    """A picture the sliders are worked out from, kept exactly (lossless WebP: about 2 MB at 1600 px, 0.2 s).
+    Kept as JPEG they came back with JPEG's grain, and Sharpen, Texture and Clarity made it plain after
+    every restart (found 2026-12-07: the players grainier than before the restart, in every edit after it)."""
+    im.convert("RGB").save(path, "WEBP", lossless=True, method=0)
+
+
+def _kept_picture(d: Path, name: str) -> Path | None:
+    """A kept picture: the exact copy, or a JPEG from before they were kept exactly."""
+    return next((p for p in (d / f"{name}.webp", d / f"{name}.jpg") if p.exists()), None)
+
+
 def save_look(s: Slot) -> None:
-    """The look's pictures (when they changed) and what it is."""
+    """The look's pictures (when they changed) and what it is. The ones the sliders start from (the photo,
+    and the look before the sliders) are kept exactly; the picture as it shows (only shown) as a JPEG."""
     r = s.result
     d = _look_dir(s.id)
     d.mkdir(parents=True, exist_ok=True)
-    if not (d / "before.jpg").exists():
-        r.before.convert("RGB").save(d / "before.jpg", quality=94)
-    r.after.convert("RGB").save(d / "after.jpg", quality=94)
-    if r.look is not None and r.look is not r.after:
-        r.look.convert("RGB").save(d / "look.jpg", quality=94)
-    else:
-        (d / "look.jpg").unlink(missing_ok=True)
+    if not (d / "before.webp").exists():
+        _keep_exact(r.before, d / "before.webp")
+        (d / "before.jpg").unlink(missing_ok=True)
+    has_look = r.look is not None and r.look is not r.after
+    if has_look:
+        _keep_exact(r.look, d / "look.webp")
+        r.after.convert("RGB").save(d / "after.jpg", quality=94)
+        (d / "after.webp").unlink(missing_ok=True)
+    else:  # (no look apart from it: the sliders start from this one)
+        _keep_exact(r.after, d / "after.webp")
+        (d / "after.jpg").unlink(missing_ok=True)
+    for name in (("look.jpg",) if has_look else ("look.jpg", "look.webp")):
+        (d / name).unlink(missing_ok=True)
     (d / "meta.json").write_text(json.dumps({
         "id": s.id, "photo": str(r.source), "look": s.look, "crop": r.crop, "recipe": r.recipe, "seed": r.seed,
         "frame": r.frame, "edits": r.edits, "notes": r.notes, "kept": s.kept, "rating": s.rating}, indent=1))
@@ -376,10 +395,11 @@ def restore_looks() -> list[tuple[dict, Result]]:
     for d in sorted(LOOKS.glob("*/meta.json"), key=lambda p: int(p.parent.name) if p.parent.name.isdigit() else 0):
         try:
             meta = json.loads(d.read_text())
-            before = Image.open(d.parent / "before.jpg").convert("RGB")
-            after = Image.open(d.parent / "after.jpg").convert("RGB")
-            look = Image.open(d.parent / "look.jpg").convert("RGB") if (d.parent / "look.jpg").exists() else None
-        except (OSError, ValueError):
+            before = Image.open(_kept_picture(d.parent, "before")).convert("RGB")
+            after = Image.open(_kept_picture(d.parent, "after")).convert("RGB")
+            lp = _kept_picture(d.parent, "look")
+            look = Image.open(lp).convert("RGB") if lp else None
+        except (OSError, ValueError, TypeError, AttributeError):
             continue
         frame = tuple(meta["frame"]) if meta.get("frame") else None
         out.append((meta, Result(Path(meta["photo"]), meta.get("crop", "none"), meta["recipe"], int(meta.get("seed", 0)),
@@ -519,6 +539,24 @@ def camera_photo(path: Path) -> bool:
     return _CAMERA[key]
 
 
+_PLAYER: dict[str, bool] = {}
+
+
+def example_photo(path: Path, scene=None) -> bool:
+    """A photo fit to be a look's example in the picker: taken with a camera, with a player in it big
+    enough to see (a bird, a landscape or a far-off speck of a player never stands for a look)."""
+    if not camera_photo(path):
+        return False
+    key = str(path)
+    if key not in _PLAYER:
+        try:
+            scene = scene if scene is not None else E.prepared(path, "none").scene
+            _PLAYER[key] = scene.subject_box is not None and scene.subject_height >= 0.15
+        except Exception:
+            return False
+    return _PLAYER[key]
+
+
 def keep_example(name: str, img: Image.Image) -> None:
     """The look's latest picture, shown in the picker until a photo previews it."""
     try:
@@ -554,7 +592,7 @@ def _swatch(pid: int, name: str, token: str = "") -> bytes | None:
     small = p.image.copy()
     small.thumbnail((SWATCH, SWATCH))
     img, _ = pipeline.render(small, recipe, E.library, p.scene, 0)
-    if not token and camera_photo(path):
+    if not token and example_photo(path, p.scene):
         keep_example(name, img)
     return jpeg(img, quality=84)
 
@@ -708,7 +746,7 @@ class Ahead:
         img, _ = pipeline.render(small, recipe, E.library, p.scene, 0)
         # (the look; its small picture for the list; its card for the grid: the look is drawn once for all three)
         data = (jpeg(img, quality=90), jpeg(img, CHIP, 82), jpeg(img, SWATCH, 84))
-        if not token and camera_photo(path):
+        if not token and example_photo(path, p.scene):
             keep_example(name, img)
         try:
             AHEAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -1084,7 +1122,7 @@ def _make(slot: Slot, job: Job, crop: str) -> None:
     elif cutting and not loading:  # how long the cut-out itself took, for the next estimates
         timing.learn("__cut_out__", max(5.0, took - slot.expect - (timing.PHOTO_READY if extra > timing.cut_out() else 0)))
     design = design_of(job.recipe.get("design"))
-    if name in presets.load_all() and not design and camera_photo(job.path):
+    if name in presets.load_all() and not design and example_photo(job.path):
         keep_example(name, r.after)
     future = S.future.get(slot.photo)
     if future:  # removed from every look of this photo, so from this one too
@@ -1128,6 +1166,12 @@ from photo_presets.studio import check as _check  # the Check tab (how a clip or
 app.include_router(_check.router)
 from photo_presets.studio import cull as _cull  # the Culling tab (pass 1 by the app, pass 2 by you)
 app.include_router(_cull.router)
+from photo_presets.studio import mute as _mute  # the Mute tab (video noise reduction: the picture's grain, never the sound)
+app.include_router(_mute.router)
+from photo_presets.studio import pregame as _pregame  # the Pregame tab (settings, warnings and a checklist for a game)
+app.include_router(_pregame.router)
+from photo_presets.studio import lab as _lab  # the Stops Lab (a photo redrawn at other settings, with real optics)
+app.include_router(_lab.router)
 _cull.SEND["looks"] = S.add_photos  # the Culling tab's keepers go into Looks
 
 
@@ -1851,15 +1895,50 @@ async def full_size(sid: int):
 
 @app.get("/img/zoom/{sid}/{ver}/{kind}.jpg")
 async def zoom_image(sid: int, ver: int, kind: str):
+    """after, before (the photo), or plain: the same edit with noise reduction off (its before and after)."""
     s = S.slot(sid)
-    key = ("zoom", sid, s.ver)
+    r = s.result
+    if kind == "plain":  # (the noise reduction's own before: everything else the same)
+        r = dataclasses.replace(r, recipe=pipeline.with_adjust(r.recipe, {**pipeline.adjustments(r.recipe), "noise": 0.0, "noise_color": 0.0}))
+    key = ("zoom", sid, s.ver, kind == "plain")
     with PICTURES.lock:
         pair = PICTURES.items.get(key)
     if pair is None:
-        pair = await asyncio.wrap_future(W.submit(FIX, _zoomed, s.result))
+        pair = await asyncio.wrap_future(W.submit(FIX, _zoomed, r))
         with PICTURES.lock:
             PICTURES.items[key] = pair
     return picture(pair[1] if kind == "before" else pair[0])
+
+
+@app.get("/api/slots/{sid}/noise")
+async def noise_info(sid: int):
+    """The photo's grain, measured on its own full-size pixels, the settings suggested for it, and
+    how long the AI takes the first time (then the sliders are instant)."""
+    from photo_presets import denoise
+    s = S.slot(sid)
+    r = s.result
+
+    def work():
+        p = E.prepared(r.source, r.crop)
+        full = np.asarray(p.image.convert("RGB"))
+        sug = denoise.suggest(full)
+        try:
+            from photo_presets.clipcheck import still
+            iso = still.read_exif(str(r.source)).get("iso")
+        except Exception:
+            iso = None
+        w, h = r.before.size
+        before = pipeline.matched(pipeline.to_array(r.before), r.recipe)
+        return {**sug, "iso": iso, "ai_ready": denoise.model_ready(),
+                "ai_seconds": 0 if denoise.is_kept(before, True) else round(denoise.seconds(w, h, True)),
+                "zoom_seconds": round(denoise.seconds(*_zoom_size(r), True))}
+    return await asyncio.to_thread(work)
+
+
+def _zoom_size(r: Result) -> tuple[int, int]:
+    w, h = r.before.size
+    k = ZOOM / max(w, h)
+    return round(w * k), round(h * k)
 
 
 def _adj(body: dict) -> dict:

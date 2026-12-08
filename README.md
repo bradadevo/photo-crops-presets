@@ -271,13 +271,30 @@ Sliders:
   photo is flat or dark, and a second click takes it off);
   **Color mixer** (hue, saturation and lightness for eight colors, and **Kit
   color pop**: pick a kit color and make it richer); **Color grading** (a
-  color and amount for shadows, midtones and highlights); **Finishing** (Noise
-  reduction, Sharpen, Vignette). Advanced is folded away, each part folds on its
+  color and amount for shadows, midtones and highlights); **Noise reduction**
+  (below); **Finishing** (Sharpen, Vignette). Advanced is folded away, each part folds on its
   own, and a blue number shows how many settings are in use. Kit color pop:
   **Pick the kit color**, then click the kit on the picture. Double-click any
   slider to reset it.
 - **Reset all**, and **Use on all N** (these sliders on every picture with
   this look; crops, parts and text stay with each picture).
+- **Noise reduction** (Advanced), for high-ISO photos. The grain is measured on
+  the photo's own full-size pixels (*Heavy grain · ISO 20000*). **AI · best**
+  is SCUNet, a free AI denoiser trained on real camera noise (Apache-2.0, 72 MB,
+  downloaded once, runs on the Mac's graphics chip); **Classic · fast** is
+  non-local means. **Luminance** takes away the grain, **Color** the red, green
+  and blue speckle and blotches (handled apart, in YCbCr, as Lightroom's two
+  sliders), and **Detail** keeps real texture: what the cleaning took out is put
+  back on edges and structure, and a little everywhere, so skin and fabric never
+  look plastic. **Auto** sets all three for the grain measured. **Check at 100%**
+  zooms in with a line to drag: left is the same edit without noise reduction,
+  right with it. The noise is taken out of the photo itself, then carried
+  through the look (a local model of how the look changed each area's color), so
+  a look's own texture is never removed. The first AI pass on a photo takes a few
+  seconds (said once); after that the sliders are instant. Exports run the AI on
+  every pixel: about 2 minutes for a 33 MP RAW at ISO
+  20000 on an M5 (grain 7 down to 2.6). Old edits keep their look: the single
+  slider now also sets Color.
 
 And for the photo:
 - **Fix the player cut-out** (**Cut-out**): the picture shows in blue what the
@@ -327,8 +344,10 @@ exports just that one. The export window:
   about 4-5 s a photo): crisp hair, skin,
   numbers and kit instead of a soft blow-up, with a little of the plain
   enlargement mixed back so skin keeps its real texture; it sharpens faces
-  with the rest of the picture but never invents features. Crops over 4 megapixels, or a Mac without the model, use plain
-  enlarging. When the export is done, its note says which files the AI
+  with the rest of the picture but never invents features. Crops of any size get it: a big one is
+  drawn a band of rows at a time (32 px of overlap, so no seams) and never held whole at 4x, so a
+  6 MP crop enlarged to camera size takes about 50 s and stays under 3 GB. A Mac without the model
+  uses plain enlarging. When the export is done, its note says which files the AI
   enlarger sharpened and by how much (✦), so you can see when it was used;
   Culling's finish page says the same for its crops. Files are named with the size, e.g.
   `DSC03424_vivid-pro_ig-4x5.jpg`.
@@ -394,13 +413,19 @@ width), and **Words and banners size** makes them all smaller or bigger.
 Exporting a poster in other sizes lays it out again for each size's shape
 (nothing is cropped off), and export has a **Wide 16:9** size too.
 
-**Assessor tab** (next to Looks, Reel and Culling, or Tools → Assessor): how a video or
+**Evaluate tab** (formerly the Assessor; next to Looks, Reel and Culling, or Tools → Evaluate): how a video or
 photo was shot, what is holding it back, how to fix the file and what to change
 next time. No AI: the camera's own settings in the file, measurements of the
 picture, and plain rules.
 - **Add** clips and photos with **+** (they stay where they are) or drop them on
-  the window. Videos take about a third of their length to check; photos a
-  second or two. Results are kept, so a file is checked once. A dropped file is
+  the window. Adding only adds: each file shows its picture, what can be read at
+  once (camera, lens and settings for a photo; size, frame rate and length for a
+  clip) and how long assessing would take, and nothing is assessed until you
+  click **Assess this clip/photo**, **Assess (n)** for the ticked files or
+  **Assess all**. **Stop** (or **Don't assess it**) takes waiting files back; the
+  one under way finishes. A 4K video takes about a minute and a half per minute
+  of footage; a photo a few seconds. Results are kept, so a file is assessed
+  once; after a restart, files you haven't assessed stay that way. A dropped file is
   copied into the app (two with one name are both kept); taking that one out of
   the list sends the app's copy to the Trash when the app next starts (your
   original is never touched). The list shows the same verdict as **In short**.
@@ -411,11 +436,44 @@ picture, and plain rules.
   use, the changes that come up most (with how many files), the fixes that help
   most and which files to look at first; the Word report starts with the same
   summary.
+- **Focus on your subject** for a photo: every face is found (the app's own YOLO
+  models) and measured, and the card explains who is sharp, who isn't and why, with
+  this photo's numbers: how far each player was (from the size of their face), how
+  deep the sharp zone was at that focal length, aperture and distance (0.02 mm circle
+  of confusion on full frame: sharp at full size on 24-33 MP), who fell in front of or
+  behind it, whether it could be motion blur, how the focus mode and area played into
+  it, and what gets everyone sharp next time (the aperture, where to focus, and the
+  same exposure at that aperture). **Focus** on the picture marks each face green,
+  yellow or red with its distance; **Pick someone** if the sharpest face wasn't who
+  you meant. When the pure white is on the players' clothes, the exposure advice says
+  so. (`clipcheck/photofocus.py`)
 - **What's holding it back**, and for videos **when it happens**: a timeline of
   soft pans, shaky stretches, brightness jumps and too-dark or too-bright
   stretches; click one to see that frame, **Play this moment** to watch it.
   Photos: **Problem areas** shows pure white in red, pure black in blue and
   circles the sharpest detail.
+- **Focus on your subject** (videos): it finds the person the camera follows
+  (or the one you pick: **Not who you meant? Pick someone**, then click them on
+  the picture; **Automatic** goes back) and measures, four times a second, how
+  sharp they are next to the sharpest part of the same frame (edge width: how
+  many pixels an edge takes to go from dark to light, so a plain dark shirt
+  doesn't count as blurry). It says how long they were out of focus and why,
+  with times: the focus sat **behind** or **in front of** them (naming a sharp
+  car, truck or other person), it was **set once and didn't follow** them as
+  they came closer or moved off (the focus matched them only early on), they
+  **moved too fast** for the shutter, came **too close**, or the **whole
+  picture** went soft (a fast swing or the lens hunting). The chart is clickable;
+  **Subject out of focus** moments go on the timeline; the **Focus** button on
+  the picture draws their box (green sharp, yellow a little soft, red out of
+  focus), the sharpest part in yellow, and everyone else found. The focus
+  settings to change (AF-C, tracking area, face/eye AF, subject shift
+  sensitivity, transition speed) lead **Next time you shoot**. It uses the
+  people finder the Looks tab already loads (no AI service, nothing leaves the
+  Mac) and adds about a second per second of 4K video to the check.
+- **Take files out of the list** from the list itself: the **x** on a row, or
+  tick several and **Remove (n)** under the list, or press **Delete** (the
+  ticked files, else the open one). One **Undo** puts them all back. The files
+  themselves are never deleted.
 - **Fix this file**: brightness, recover bright areas (photos; far more from
   RAW), neutral color, even out brightness and steady the camera (videos),
   reduce grain, sharpen. Each is suggested when it is needed, says what it can't
@@ -434,6 +492,108 @@ picture, and plain rules.
   in a `Clip Analysis` folder next to the first file (a second report in the
   same minute gets its own name).
 The same checks run from Terminal in the clip-analyzer project.
+
+**Pregame tab** (before the game): seven questions (capture mode; sport; sensor, widest
+aperture and longest focal length, and optionally what the lenses are made for (an APS-C lens on a full-frame
+body puts it in crop mode, and everything is worked out that way); framing and team colors; time and sky; filter, and for video (optional) what holds
+the camera (handheld, monopod, tripod or a 3-axis gimbal: it sets the stabilization, and a gimbal gets its mode,
+follow speed and balance, its own warnings for long lenses, a VND and hybrid stills, a checklist and a place in
+the ideal setup); experience), and three
+optional ones about that sport's game, each with as many answers as apply (where you can stand: the nearest
+spot sets the sharp-zone distance, the farthest the reach, several get a zoom-range check; what you want to
+capture: the fastest shot sets the shutter, a bat at contact faster than the bench; who's playing, kids to
+adults: the fastest players scale the shutter floor, the smallest set the framing), then a
+Gameday Blueprint from highest priority to lowest: 1 exposure and motion (shutter floor, aperture with the
+sharp zone worked out at your focal length and distance, ISO or Auto ISO limits, exposure compensation;
+for video the frame rate, the 180° shutter, the ND in stops and the picture profile; for hybrid a 1/2/3
+recall-slot split), 2 autofocus and drive, 3 warnings for the time, light, filter and sport, 4 a day-before
+and warmup checklist (ticks are kept), and last **The ideal setup for this game**: your kit against the game
+(reach for the distance, worked out from the frame a player needs: short, right, or more than you need; the
+aperture against the light, with what f/2.8 or an f/1.8 prime would do; full frame at night; the plays at your
+feet; where the ideal shooter stands) and a one-line verdict. The numbers come from the light (EV) for each time and sky and the
+standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,720 combinations).
+- **Teaching** (`web/pregame-learn.js`): every bit of jargon is tappable (zebras, stops, the 180° rule, Hi+,
+  ND…) for a plain explanation, a picture of it, what it means with this game's numbers and something to
+  try; **Glossary** lists them all. **Your numbers on the exposure triangle** trades stops live (ISO, motion,
+  sharp zone, grain); **Test yourself** asks three questions built from the blueprint.
+- Nothing is pre-answered: each required question waits for a choice, and the blueprint is never built from
+  answers nobody gave. The blueprint opens short (each setting and its value); tap one for why, or switch on
+  **Show every why**. Your numbers on the exposure triangle and the quiz are under **Practice** at the end.
+- For video and hybrid, the first question optionally asks the **video format**: 4K or 1080p, and 24, 30, 60 or 120p.
+  It sets the shutter (exact, as the variable shutter takes it: 1/120, never rounded to 1/125), the flicker-safe
+  shutter under lights (1/60 at 24 and 30p, 1/120 at 60 and 120p), the ND, the card speed and the storage. Skipped,
+  Pregame picks (4K 60p, or 4K 120p for advanced outdoor sports).
+- **Where to stand** (soccer, a pilot): a to-scale aerial view of the field with six spots (end line, corner
+  flag, sideline at the attacking box, halfway, the other end line, the stands). From each, a soft triangle to
+  the action it's for (the area you follow the play through) with a bright one inside it: what your lens frames
+  there, from your sensor and focal length, zoomed to fit one player. Spots are ranked against your game answers
+  (where you can stand, what you're after); tap one for what you get, your lens numbers, up close and a tip.
+  On the phone cheat sheet and in Markdown too (pregame-field.js).
+- **Read the lights** (night, dusk and indoor games): a 30-second check at the field. One Auto ISO reading at a
+  set shutter and aperture grades the lights (bright, good, typical, dim, poor), with what to change for each;
+  then how even they are, whether they flicker, and what color. **If your photos look like this**: what you see
+  on the back of the camera (bands, flicker, grain, smeared players, orange skin, halos…), why, and the fix.
+  Both are in the Markdown, and the lights table and fixes are on the phone cheat sheet.
+- **Clear answers** (in the questions) and **Start over** (on the blueprint) begin again from question 1, with Undo.
+  The **Stops Lab** card on the left opens the Lab on one of your evaluated photos.
+- **Playbooks** on the left: Save (named `Sport_Mode_Time_Weather_Date`, renamable), open, duplicate,
+  delete (Undo). Kept in `pregame.json` in the settings folder.
+- **Export**: the sideline cheat sheet as phone-screen pictures (1290 x 2796, cut between lines; made with
+  the Mac's own WebKit and Quartz in `studio/pdf.py`, under a second) for the iPhone's **Photos**: **Add to
+  Photos** (a Pregame album; iCloud Photos syncs it) or **AirDrop to iPhone** (an iPhone saves pictures
+  straight into Photos). Or a phone-shaped PDF for any phone, the page in the browser to print, or Markdown and
+  JSON. All into `~/Documents/Pregame` (never written over).
+- **See it on a real photo** (on the triangle) opens the Stops Lab at the blueprint's settings and light.
+- No brand or model names in its copy: "Full-Frame Hybrid Body", "APS-C Hybrid Body".
+
+**Stops Lab** (**Stops Lab** on an evaluated photo in Evaluate, or **See it on a real photo** in Pregame): the
+photo redrawn live on the graphics card at other settings, to see what a stop, an aperture or a shutter speed
+does. Once per photo (a few seconds, cached) `clipcheck/lab.py` finds the people and how far everything was,
+with no depth model: each person from their face size, the ground from the camera's height and a horizon set
+by where the people stand, the far background at 80 m. Then `web/lab.js`:
+- **The light** (this photo's, or noon, overcast, dusk, stadium, gym, or your Pregame light) and **the
+  triangle** (shutter, aperture, ISO or Auto ISO) with a meter in stops; an aperture past your lens is marked.
+- **Depth of field** from the thin-lens formula at each pixel's distance, minus the blur the photo already had
+  (the Lab can add blur, not remove it: **Show the sharp zone** hatches what would be sharper than the
+  original). Click the photo to focus there; the ruler shows the sharp zone against each player's distance.
+- **Motion**: the players at a walk, jog, run or sprint, across the frame or toward you; or **Pan with them**
+  (they stay sharp, the background streaks). **Grain** grows with ISO (more on APS-C); **Inspect** shows it
+  1:1. **Zebras** stripe pure white; hold Space for the original.
+- **What you're seeing** says it all in numbers (blur in pixels, the zone in meters, stops too bright or dark),
+  and five **Challenges** (freeze the play under the lights, both players sharp, melt the background, noon
+  without blown whites, pan with a runner) check their goals live.
+
+In the Lab the light is a row of buttons from noon sun to field lights at night (EV 6.5, checked against real
+youth games; a gym is EV 7.5). **Before / after** under the photo splits it: drag the line to compare. Opened
+with no evaluated photo, it asks for one of yours, evaluates it and opens. A first-run guide explains the steps.
+
+**Mute tab** (video noise reduction: it mutes the picture's grain, never the
+sound, which is copied as it is): one clip or many.
+- **Add** clips with **+** or a folder (they stay where they are), or drop them.
+  Adding never starts anything; nor does a restart.
+- **The picture**: any moment, before and after with a line to drag, the whole
+  frame or **100%** (click the picture where to look). The grain measured in the
+  clip is shown (*Heavy grain*) and the sliders start from it (**Auto**).
+- **How**: **AI · full detail** (the best), **AI · faster** (4K: the AI at half
+  size, the finest detail from the lined-up frames; about a third of the time),
+  or **Motion only** (no AI; quick). Every method first lines up the two frames
+  before and after by motion tracking and averages them in where they agree:
+  grain differs from frame to frame and the picture doesn't, so most grain goes
+  without blur and without flicker (a ball or hand that moved too far is left
+  out there). Then the AI denoiser (the photos' SCUNet) cleans what's left.
+- **Luminance**, **Color** and **Detail** as for photos; **Use on all**.
+- **Try 3 seconds** from the moment shown, then **Mute this clip** or **Mute
+  all (n)** (tick clips to mute some). Each says how long it takes; it's
+  thorough, so start a batch and keep working, or leave it overnight. As
+  measured on an M5: AI · full detail about 17 s a 4K frame (2 s at 720p), AI ·
+  faster about 6 s, Motion only about 0.5 s; an M2 takes about twice as long.
+- **Stop** any time: nothing half-made is left.
+- The result: `<clip> muted.mp4` (10-bit HEVC) or `.mov` (**ProRes 422 HQ**, for
+  editing in Final Cut) in a **Muted** folder next to the clip (`~/Movies/Muted`
+  when that folder can't be written to, or for a dropped clip), with the frame
+  rate, colors, sound and recording date of the original. The original is never
+  changed; a second mute never writes over the first. **Play** and **Show in
+  Finder** under the picture.
 
 **Edit anything on a poster, at any time** (Poster tool):
 - every word: click it to type, drag it to move it, its corner to resize it,
@@ -606,13 +766,15 @@ minute, and only what is on screen is drawn).
    2. **What to do with the keepers**: **Crop them for posting**, **Copy them as they are** (a Picks
       folder) or **Use them in VS Digital Pro** (Looks, Reel). For cropping, on the same page: where
       they'll be posted (Instagram post 4:5, Story or Reel 9:16, YouTube 16:9; more choices: same size
-      as the camera photo, or AI choosing each crop), how they should look (Natural, Punchy, Softer, No
-      edits, AI touch-up: one picture of each), **Check your crops** (every keeper with its crop drawn
+      as the camera photo, or AI choosing each crop), how they should look (**No edits**: just the crop; **AI
+      touch-up**: Gemini's light and color; one picture of each), **Check your crops** (every keeper with its crop drawn
       on it and a plain label: cropped on the action, your crop, widened to stay sharp, whole photo
-      and why, no players found; click one to change it, × to leave it out), the sharpness choice when
-      a crop is zoomed in too far, the folder, and one **Make** button with its progress and an
-      **Open the folder** when done. Files end in the look's name (`DSC01234_natural.jpg`); two
-      keepers with one file name (two camera folders) each get their own (`DSC01234-2_natural.jpg`).
+      and why, no players found; change any crop right there: drag it to move it, drag its corner or scroll
+      on it to resize it, click the photo to put it there; the magnifier opens it big, × leaves it out), the sharpness choice when
+      a crop is zoomed in too far (widen it to stay sharp, the default; keep its own pixels; or
+      enlarge it with AI detail, with the time it takes), the folder, and one **Make** button with its progress and an
+      **Open the folder** when done. Files end in the look's name (`DSC01234_crop-only.jpg`); two
+      keepers with one file name (two camera folders) each get their own (`DSC01234-2_crop-only.jpg`).
       The folder box is only a name: the new folder always goes next to the event's photos.
 
 You can also move a crop from the big photo (`R` shows it: drag to move it, scroll to resize; its
@@ -835,8 +997,9 @@ too: `vibrance`, `clarity`, `texture`, `dehaze`, `whites`, `blacks`;
 `bg_blur`, `bg_saturation`, `bg_warmth`; `mix_<color>_h`/`_s`/`_l` for red,
 orange, yellow, green, aqua, blue, purple and magenta; `kit_color` (#rrggbb)
 and `kit_pop`; `grade_sh_hue`/`grade_sh`, `grade_mid_hue`/`grade_mid`,
-`grade_hi_hue`/`grade_hi`; `noise`, `sharpen`, `vignette`. Most run -1 to 1
-(0: off).
+`grade_hi_hue`/`grade_hi`; `noise` (luminance), `noise_color`, `noise_detail`
+(0.5) and `noise_ai` (1: the AI, 0: classic; see `photo_presets/denoise.py`),
+`sharpen`, `vignette`. Most run -1 to 1 (0: off).
 
 **Pro color grades**: ten of VS Digital Pro's own, made here as real 3D LUTs
 (`photo_presets/grades.py` writes them to `photo_presets/luts_builtin/`), so
@@ -1025,7 +1188,7 @@ How the parts fit, in plain terms.
 - **Export** renders again from the full-size (16-bit when RAW) photo, in
   floating point to the end, then crops each size around the players, enlarges
   with AI when needed, and writes your credit into the file.
-- **Culling** (`cull/`), **Assessor** (`clipcheck/`) and **Find a player**
+- **Culling** (`cull/`), **Evaluate** (`clipcheck/`) and **Find a player**
   (`players.py`) are separate parts sharing the same photo understanding.
 - **Where things live**: settings, presets, logos and posters in
   `~/.config/photo-crops-presets`; caches (looks made, edited photos, assets) in
@@ -1058,9 +1221,18 @@ The Culling tab has two more, on a scratch folder of photo copies (never your ow
 `tests/ui/delete_click.py <out folder>` checks the **Delete rejects** box (the folder, ORIGINAL or
 copy, undo), with a Trash of its own; `tests/ui/cull_walk.py <event copy> <out folder>` walks the
 whole tab at 1440 × 900 and 1280 × 800 and writes its timings. The findings and fixes are in
-[CULLING_AUDIT.md](CULLING_AUDIT.md). The Assessor tab has `tests/ui/check_walk.py <folder of copies> <out folder>`
+[CULLING_AUDIT.md](CULLING_AUDIT.md). The Evaluate tab has `tests/ui/check_walk.py <folder of copies> <out folder>`
 (fixed copies, dropped files and reports never written over, one verdict, both window sizes);
 its findings are in [ASSESSOR_AUDIT.md](ASSESSOR_AUDIT.md).
+
+The Advanced settings have two, on photo copies named by scenario (`1-day-player.jpg`, `5-night-iso12800.jpg`,
+`7a-raw-day.arw`, `8a-phone.heic`, `8b-no-player.jpg`…): `tests/ui/advanced_check.py <out folder> <copies…>`
+sends every setting alone through the app and measures the picture where it should change and where it
+shouldn't (the player and the background from the app's own cut-out), then the exported full-size file against
+the preview, a restart and Use on all (about 30 minutes for ten photos); `BROWSER=webkit|chrome
+tests/ui/advanced_click.py <out folder> <copy>` moves every slider with the keys, picks the kit color on the
+picture, noise Auto and Classic, the counts, a reload and Reset all. Last run 2026-12-07: ten photos (camera
+JPEG, RAW, phone HEIC, ISO 12800 night, a fence, a team photo, no player), every setting doing its job.
 
 ```text
 photo_crops/          photo-crops (see its README): pose and outline models (YOLO), crops
@@ -1069,7 +1241,7 @@ photo_presets/
     server.py         Its local server: the session (photos, looks made, kept), the worker, the page's API
     web/              The page: index.html, app.css, app.js, edit.js, custom.js, background.js (no build step); fonts/
     cull.py           The Culling tab
-    check.py          The Assessor tab (named check in the code)
+    check.py          The Evaluate tab (named check in the code)
     macapp.py         vsdigitalpro-install-app: VS Digital Pro.app in ~/Applications
     share.py          AirDrop, Messages and Mail, the Mac's own share windows
   engine.py           Random and preset modes, previews, full-size export
@@ -1110,6 +1282,6 @@ photo_presets/
   app.py              The classic Gradio app (Tools: preset editor, Lightroom presets, assets)
   cli.py              vsdigitalpro-batch
   cull/               Culling: measuring every photo, ranking, your taste, crops, export, optional Gemini
-  clipcheck/          Assessor: how a video or photo was shot, fixes, reports
+  clipcheck/          Evaluate: how a video or photo was shot, fixes, reports
 tests/
 ```
