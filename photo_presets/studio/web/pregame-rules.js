@@ -233,9 +233,21 @@ const PregameRules = (() => {
     const steps = [
       { title: "How bright", text: `In M: ${sh(tT)}, ${fn(n0)}, Auto ISO. Aim where most of the play happens and half-press: the ISO the camera picks grades the lights (the table below). This plan expects about ${isoTxt(isoFor(n0, tT, L.end))}.` },
       { title: "How even", text: "Read the ISO again at the near sideline, midfield and the far corner. If it doubles (a stop) anywhere, the lights are patchy: keep the shutter locked and let Auto ISO climb in the dark corner, and expect grain there, not blur." },
-      { title: "Do they flicker", text: "Anti-flicker off for a moment: a 10-frame burst at 1/2000 of a white jersey or the goal. Flick through: bands across the frame, or frames that jump brighter, darker or change color, mean the lights pulse. Turn anti-flicker back on and use the mechanical shutter. (Most new LED fields are clean; older lights rarely are.)" },
+      { title: "Confirm: no flicker", text: "With the settings above in place you're covered; to see what you're up against, turn anti-flicker off for a moment: a 10-frame burst at 1/2000 of a white jersey or the goal. Flick through: bands across the frame, or frames that jump brighter, darker or change color, mean the lights pulse. Turn anti-flicker back on and use the mechanical shutter. (Most new LED fields are clean; older lights rarely are.)" },
       { title: "What color", text: "One frame of a white jersey on auto white balance: if it comes out orange, green or magenta, set a custom white balance off a white card or jersey under the lights (LEDs usually land near 5000–5600 K, older lights near 4000 K and greenish)." }];
-    return { steps, grades, expect: grades.find((g) => g.now)?.label || "" };
+    // what prevents bands, flicker and color shifts in the first place: set before the first frame
+    const dusk = i.time === "6pm";
+    const prevent = [
+      S && { set: "Anti-flicker shooting: On", stops: "Bursts that flicker brighter and darker", how: "The camera waits for the lights' brightest moment for each frame. It can slow the burst a little: worth it." },
+      S && { set: "Shutter type: Mechanical", stops: "Dark bands across the frame", how: "The electronic shutter reads the sensor top to bottom, slower than the lights pulse, so the pulse paints stripes. The mechanical one exposes the whole frame at once." },
+      S && { set: `Stills shutter: no faster than 1/2000`, stops: "Bands even with the mechanical shutter", how: S.t >= 1 / 2000 ? `Above 1/2000 the shutter's slit is narrower than one pulse of the lights. Your plan (${sh(S.t)}) is inside that.` : `Above 1/2000 the shutter's slit is narrower than one pulse of the lights, and your plan says ${sh(S.t)}: run the flicker check below, and if any bands show, come down to 1/2000 and let ISO make up the difference.` },
+      V && { set: "Video shutter: exactly 1/120 (or 1/60)", stops: "Bands rolling through the picture", how: `The lights pulse 120 times a second on US power: 1/120 sees one whole pulse in every frame. Never 1/240 or faster under lights, even at 120p. (50 Hz countries: 1/100 or 1/50.)` },
+      V && { set: "Video ISO and exposure: manual", stops: "The picture pulsing brighter and darker", how: "Auto ISO chases the lights' flicker. Set the ISO yourself and leave it." },
+      { set: "White balance: custom or a fixed Kelvin", stops: "Skin and jerseys changing color between frames", how: "Auto white balance re-guesses every frame under lights. Custom WB off a white card on the field, or 5000–5600 K for LEDs." },
+      i.filter !== "none" && { set: "Filter: off", stops: "Halos and ghost spots around the lamps", how: "Any glass in front of the lens reflects bright lamps back in. Pocket it for the night." },
+      { set: "Screen brightness: manual, middle", stops: "Under- or over-exposing by eye", how: "In the dark the screen looks brighter than the photo is. Judge by the histogram and zebras." }].filter(Boolean);
+    const when = dusk ? "The moment the lights come on (the sky still bright is the worst mix): switch to these." : "Set these before the first frame: then there's nothing to fix afterwards.";
+    return { steps, grades, prevent, when, expect: grades.find((g) => g.now)?.label || "" };
   }
 
   /** "If your photos look like this": what you see, why it happens, and the fix, for this game. */
@@ -787,7 +799,9 @@ const PregameRules = (() => {
       lines.push("");
     }
     if (bp.lights) {
-      lines.push("## Read the lights (when you arrive)", "");
+      lines.push("## Under the lights: no bands, no flicker", "", `_${bp.lights.when}_`, "");
+      for (const x of bp.lights.prevent) lines.push(`- **${x.set}.** Prevents: ${x.stops.toLowerCase()}. ${x.how}`);
+      lines.push("", "## Read the lights (when you arrive)", "");
       for (const x of bp.lights.steps) lines.push(`- **${x.title}.** ${x.text}`);
       lines.push("", "| The camera picks | Lights | Like | What to do |", "|---|---|---|---|");
       for (const g of bp.lights.grades) lines.push(`| ${g.reading} | ${g.label}${g.now ? " (expected)" : ""} | ${g.like} | ${g.plan} |`);
@@ -823,7 +837,7 @@ li.critical,li.warn,li.tip{font-size:13px}.cl li{font-size:14px}input{transform:
 @media print{body{background:#fff;color:#000}.big div{background:#fff}.big b{color:#000}li{border-color:#ccc}}
 </style></head><body><h1>${e(title || bp.name)}</h1><p class="s">${e(bp.summary)}</p>
 <div class="big">${bp.big.map((b) => `<div><small>${e(b.k)}</small><b>${e(b.v)}</b></div>`).join("")}</div>
-${bp.tiers.map(tier).join("")}${bp.lights ? `<section><h2><span>☾</span>Read the lights</h2><p class="s">${e(bp.lights.steps[0].text)}</p><ul>${bp.lights.grades.map((g) => `<li class="${g.now ? "tip" : ""}"><b>${e(g.reading)}: ${e(g.label)}.</b> ${e(g.plan)}</li>`).join("")}</ul></section>` : ""}<section><h2><span>?</span>If your photos look like this</h2><ul>${bp.fixes.map((x) => `<li><b>${e(x.look)}.</b> ${e(x.fix)}</li>`).join("")}</ul></section><section><h2><span>★</span>The ideal setup</h2><p class="s">${e(bp.ideal.verdict)}</p><ul>${bp.ideal.items.map((x) => `<li class="${x.tag === "short" || x.tag === "upgrade" ? "warn" : x.tag === "right" ? "tip" : ""}"><b>${e(x.label)}: ${e(x.title)}</b> ${e(x.text)}</li>`).join("")}</ul></section><p class="s" style="margin-top:18px">Pregame · VS Digital Pro</p></body></html>`;
+${bp.tiers.map(tier).join("")}${bp.lights ? `<section><h2><span>!</span>No bands, no flicker</h2><p class="s">${e(bp.lights.when)}</p><ul>${bp.lights.prevent.map((x) => `<li><b>${e(x.set)}.</b> Prevents ${e(x.stops.toLowerCase())}.</li>`).join("")}</ul></section>` : ""}${bp.lights ? `<section><h2><span>☾</span>Read the lights</h2><p class="s">${e(bp.lights.steps[0].text)}</p><ul>${bp.lights.grades.map((g) => `<li class="${g.now ? "tip" : ""}"><b>${e(g.reading)}: ${e(g.label)}.</b> ${e(g.plan)}</li>`).join("")}</ul></section>` : ""}<section><h2><span>?</span>If your photos look like this</h2><ul>${bp.fixes.map((x) => `<li><b>${e(x.look)}.</b> ${e(x.fix)}</li>`).join("")}</ul></section><section><h2><span>★</span>The ideal setup</h2><p class="s">${e(bp.ideal.verdict)}</p><ul>${bp.ideal.items.map((x) => `<li class="${x.tag === "short" || x.tag === "upgrade" ? "warn" : x.tag === "right" ? "tip" : ""}"><b>${e(x.label)}: ${e(x.title)}</b> ${e(x.text)}</li>`).join("")}</ul></section><p class="s" style="margin-top:18px">Pregame · VS Digital Pro</p></body></html>`;
   }
 
   return { GAME, GAME_QS, RIGS, LENSES, MODES, SPORTS, APERTURES, FOCALS, FRAMING, KITS, TIMES, SKIES, FILTERS, LEVELS, DEFAULTS,

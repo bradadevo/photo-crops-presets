@@ -2141,3 +2141,12 @@ details[open] > summary .pg-chev { transform: rotate(180deg); }
 .pg-term:hover, .pg-term:focus-visible { color: #fde68a !important; background: rgba(251, 191, 36, .14) !important; border-radius: 4px; }
 .pg-term-eg { color: var(--amber); font-weight: 500; }
 .pg-alert .pg-body b.why, .pg-alert .pg-body .fix b { font-size: inherit; }
+.pg-prevent { margin-bottom: 22px; padding: 16px 18px; border-radius: 14px; border: 1px solid rgba(52, 211, 153, .3); background: linear-gradient(135deg, rgba(52, 211, 153, .08), rgba(52, 211, 153, .02)); }
+.pg-prevent h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; color: var(--emerald); }
+.pg-prevent-when { margin: 4px 0 14px; color: var(--pg-sub); font-size: 13.5px; }
+.pg-prev-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.pg-prev { padding: 12px 14px; border-radius: 11px; background: rgba(11, 15, 25, .55); border: 1px solid var(--pg-hair); }
+.pg-prev b { display: block; font-size: 14.5px; color: #f1f5f9; }
+.pg-prev .stops { display: block; margin-top: 3px; font-size: 12.5px; color: var(--emerald); }
+.pg-prev p { margin: 6px 0 0; font-size: 13px; line-height: 1.55; color: var(--pg-sub); }
+.pg-sub { margin: 0 0 12px; font-size: 15px; color: #e2e8f0; }

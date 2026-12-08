@@ -259,7 +259,10 @@ function renderPgBlueprint(main) {
     <div class="pg-bar"><p class="pg-hint">${icon("info")} Tap a setting to see why it was chosen. Tap a <span class="pg-term-eg">yellow term</span> for its meaning with your numbers.</p>
       <label class="pg-switch"><input type="checkbox" id="pg-whyall" ${pg.whyAll ? "checked" : ""}><span></span> Show every why</label></div>
     ${tiers}
-    ${bp.lights ? `<section class="pg-tier pg-lights">${head("☾", "Read the lights when you arrive", `A 30-second check that grades the lights and tells you what to change. This plan expects ${bp.lights.expect.toLowerCase()} lights.`, "At the field", "moon")}
+    ${bp.lights ? `<section class="pg-tier pg-lights">${head("☾", "Under the lights", `Settings that prevent banding and flicker, then a 30-second check of how good the lights are. This plan expects ${bp.lights.expect.toLowerCase()} lights.`, "At the field", "moon")}
+      <div class="pg-prevent"><h3>${icon("check")} No bands, no flicker</h3><p class="pg-prevent-when">${esc(bp.lights.when)}</p>
+        <div class="pg-prev-grid">${bp.lights.prevent.map((x) => `<div class="pg-prev"><b>${pgLinked(x.set)}</b><span class="stops">Prevents: ${esc(x.stops.toLowerCase())}</span><p>${pgLinked(x.how)}</p></div>`).join("")}</div></div>
+      <h3 class="pg-sub">Then grade the lights</h3>
       <ol class="pg-steps">${bp.lights.steps.map((x, k) => `<li><span>${k + 1}</span><div><b>${esc(x.title)}</b><p>${pgLinked(x.text)}</p></div></li>`).join("")}</ol>
       <div class="pg-grades"><div class="pg-gh"><span>The camera picks</span><span>Lights</span><span>What to do</span></div>
         ${bp.lights.grades.map((g) => `<div class="pg-grade${g.now ? " now" : ""}"><b>${esc(g.reading)}</b><span><i class="g-${g.id}"></i>${esc(g.label)}${g.now ? ` <em>expected</em>` : ""}<small>${esc(g.like)}</small></span><p>${pgLinked(g.plan)}</p></div>`).join("")}</div></section>` : ""}
