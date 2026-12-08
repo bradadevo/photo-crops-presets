@@ -20,11 +20,13 @@ const LAB_COC = { ff: 0.02, apsc: 0.013 };  // mm: sharp when looked at closely 
 const lab = { meta: null, gl: null, state: null, depth: null, ids: null, small: null, raf: 0, coach: null, challenge: null };
 
 function labScenarios(m, preset) {
-  const s = [{ id: "own", label: `This photo's light (EV ${m.ev.toFixed(1)})`, ev: m.ev },
-    { id: "noon", label: "Noon sun (EV 15)", ev: 15 }, { id: "late", label: "Late afternoon sun (EV 14)", ev: 14 },
-    { id: "overcast", label: "Overcast (EV 12.5)", ev: 12.5 }, { id: "dusk", label: "Dusk, before the lights (EV 10)", ev: 10 },
-    { id: "stadium", label: "Stadium lights (EV 8.5)", ev: 8.5 }, { id: "gym", label: "Gym (EV 7.5)", ev: 7.5 }];
-  if (preset?.ev != null) s.unshift({ id: "pregame", label: `Your Pregame light (EV ${preset.ev})`, ev: preset.ev });
+  // brightest to darkest: the day running out. Field lights and the gym are checked against real youth games
+  // (EV 5.6-6.6 under field lights, 7.3-7.7 in a gym); a lit high-school stadium is often a stop brighter.
+  const s = [{ id: "noon", label: "Noon sun", short: "Noon", ev: 15 }, { id: "late", label: "Late afternoon sun", short: "Late sun", ev: 14 },
+    { id: "overcast", label: "Overcast", short: "Overcast", ev: 12.5 }, { id: "dusk", label: "Dusk, before the lights", short: "Dusk", ev: 10 },
+    { id: "gym", label: "Gym", short: "Gym", ev: 7.5 }, { id: "stadium", label: "Field lights at night", short: "Lights", ev: 6.5 }];
+  s.unshift({ id: "own", label: "This photo's own light", short: "As shot", ev: m.ev, own: true });
+  if (preset?.ev != null) s.unshift({ id: "pregame", label: "Your Pregame light", short: "Pregame", ev: preset.ev, own: true });
   return s;
 }
 const labNear = (list, x) => list.reduce((a, b) => Math.abs(Math.log2(b / x)) < Math.abs(Math.log2(a / x)) ? b : a);
@@ -40,7 +42,7 @@ async function openLab(fid, preset = null) {
   const scen = labScenarios(m, preset);
   const own = m.exif;
   lab.state = { t: preset?.t || own.t, n: preset?.n || own.n, iso: own.iso, auto: !!preset, autoMax: 12800,
-    scen: scen[0].id, scens: scen, speed: 3, dir: "across", pan: false, focus: m.focus, zebras: false, zone: false, inspect: false, original: false };
+    scen: scen[0].id, scens: scen, speed: 3, dir: "across", pan: false, focus: m.focus, zebras: false, zone: false, inspect: false, original: false, split: null };
   if (lab.state.auto) lab.state.iso = labAutoIso();
   labBuild();
   await labLoad(fid);
@@ -56,12 +58,14 @@ function labBuild() {
       <span style="flex:1"></span><span class="faint lab-hint">Click the photo to focus there · hold <kbd>Space</kbd> for the original</span>
       <button class="icon-btn" id="lab-x" title="Close (Esc)">${icon("x")}</button></header>
     <div class="lab-body">
-      <div class="lab-stage"><div class="lab-scroll${s.inspect ? " inspect" : ""}" id="lab-scroll"><canvas id="lab-canvas" width="${m.w}" height="${m.h}"></canvas></div>
+      <div class="lab-stage"><div class="lab-scroll${s.inspect ? " inspect" : ""}" id="lab-scroll"><div class="lab-frame"><canvas id="lab-canvas" width="${m.w}" height="${m.h}"></canvas>
+          <div class="lab-split" id="lab-split" hidden><span class="l">Original</span><i></i><span class="r">Your settings</span></div></div></div>
         <div class="lab-ruler" id="lab-ruler"></div>
         <div class="lab-viewbar">
           <label class="lab-chk"><input type="checkbox" id="lab-zebra" ${s.zebras ? "checked" : ""}> <button class="pg-term" data-term="zebras">Zebras</button></label>
           <label class="lab-chk"><input type="checkbox" id="lab-zone" ${s.zone ? "checked" : ""}> Show the <button class="pg-term" data-term="zone">sharp zone</button></label>
           <label class="lab-chk"><input type="checkbox" id="lab-inspect" ${s.inspect ? "checked" : ""}> Inspect (1 pixel = 1 pixel)</label>
+          <label class="pg-switch"><input type="checkbox" id="lab-cmp" ${s.split != null ? "checked" : ""}><span></span> Before / after</label>
           <span style="flex:1"></span><button class="btn ghost sm" id="lab-orig" title="Hold to see the original photo">Hold: original</button></div></div>
       <aside class="lab-side" id="lab-side"></aside>
     </div>`;
@@ -69,6 +73,15 @@ function labBuild() {
   $("#lab-x").onclick = closeLab;
   $("#lab-zebra").onchange = (e) => { s.zebras = e.target.checked; labRender(); };
   $("#lab-zone").onchange = (e) => { s.zone = e.target.checked; labRender(); };
+  const splitAt = (x) => { s.split = Math.max(0.02, Math.min(0.98, x)); const el = $("#lab-split"); el.hidden = false; el.style.left = `${s.split * 100}%`; labRender(); };
+  $("#lab-cmp").onchange = (e) => { if (e.target.checked) splitAt(0.5); else { s.split = null; $("#lab-split").hidden = true; labRender(); } };
+  $("#lab-split").onpointerdown = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const r = $("#lab-canvas").getBoundingClientRect(), mv = (ev) => splitAt((ev.clientX - r.left) / r.width);
+    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up);
+  };
+  if (s.split != null) splitAt(s.split);
   $("#lab-inspect").onchange = (e) => { s.inspect = e.target.checked; $("#lab-scroll").classList.toggle("inspect", s.inspect); };
   const hold = (on) => { s.original = on; labRender(); };
   $("#lab-orig").onpointerdown = () => hold(true);
@@ -96,7 +109,7 @@ function labBuild() {
   }
 }
 
-function closeLab() { const b = $("#lab"); if (b) { b.hidden = true; b.innerHTML = ""; } lab.gl = null; lab.challenge = null; lab.coach = null; }
+function closeLab() { if (lab.state) lab.state.split = null; const b = $("#lab"); if (b) { b.hidden = true; b.innerHTML = ""; } lab.gl = null; lab.challenge = null; lab.coach = null; }
 
 function labToastFocus(x, y, d) {
   const id = lab.ids ? lab.ids[y * lab.meta.w + x] : 0;
@@ -154,13 +167,13 @@ void main(){
 // pass 2: motion (or panning), exposure, grain, zebras and the sharp-zone view
 const LAB_FINAL = LAB_COMMON + `uniform sampler2D uDof, uIds, uPhoto; varying vec2 v;
 uniform int uCount; uniform vec4 uMove[12]; uniform float uPan; uniform vec2 uPanV;
-uniform float uGain, uNA, uNB, uZebra, uZone, uOrig, uCoc;
+uniform float uGain, uNA, uNB, uZebra, uZone, uOrig, uCoc, uSplit;
 float idAt(vec2 uv){ return floor(texture2D(uIds, uv).r * 255.0 + 0.5); }
 bool held(float id){ for (int i = 0; i < 12; i++) { if (i >= uCount) break; if (abs(id - float(i + 1)) < 0.5 && uMove[i].z > 1.5) return true; } return false; }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float gauss(vec2 p){ float u1 = max(hash(p), 1e-4), u2 = hash(p + 17.31); return sqrt(-2.0 * log(u1)) * cos(6.28318 * u2); }
 void main(){
-  if (uOrig > 0.5) { gl_FragColor = texture2D(uPhoto, v); return; }
+  if (uOrig > 0.5 || v.x < uSplit) { gl_FragColor = texture2D(uPhoto, v); return; }
   vec3 base = texture2D(uDof, v).rgb;
   vec3 col = base;
   float me = idAt(v);
@@ -313,6 +326,7 @@ function labDraw() {
   const g0 = m.exif.iso / 100, g = s.iso / 100, extraG = Math.max(0, g - g0), k = (m.sensor === "ff" ? 1 : 1.45) / Math.max(1, m.full[0] / m.w) ** 0.5;
   gl.uniform1f(u("uNA"), 0.0085 * Math.sqrt(extraG) * k); gl.uniform1f(u("uNB"), 0.00012 * extraG * k);
   gl.uniform1f(u("uZebra"), s.zebras ? 1 : 0); gl.uniform1f(u("uZone"), s.zone ? 1 : 0); gl.uniform1f(u("uOrig"), s.original ? 1 : 0);
+  gl.uniform1f(u("uSplit"), s.split == null ? -1 : s.split);
   gl.uniform1f(u("uCoc"), LAB_COC[m.sensor]);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
@@ -340,8 +354,14 @@ function labSide() {
   if (!box.dataset.built) {
     box.dataset.built = "1";
     box.innerHTML = `<div id="lab-coachbox"></div><div id="lab-chbox"></div>
+    ${localStorage.getItem("lab-intro") ? "" : `<section class="lab-card lab-intro" id="lab-intro"><h3>How to use the Lab</h3>
+      <ol><li><b>Pick a light</b> below: the photo goes as dark as that light would make it at the same settings.</li>
+      <li><b>Win the stops back</b> with the shutter, the aperture or the ISO, and watch what each one costs: blur, a thin sharp zone, or grain.</li>
+      <li><b>Turn on Before / after</b> under the photo and drag the line to compare.</li></ol>
+      <button class="btn sm" id="lab-introx">Got it</button></section>`}
     <section class="lab-card"><h3>The light</h3>
-      <select id="lab-scen">${s.scens.map((x) => `<option value="${x.id}">${esc(x.label)}</option>`).join("")}</select></section>
+      <div class="lab-lights" id="lab-lights">${s.scens.map((x) => `<button data-scen="${x.id}" class="${x.own ? "own" : ""}" style="--ev:${x.ev}" title="${esc(x.label)}, EV ${x.ev.toFixed(1)}"><i></i><b>${esc(x.short)}</b><small>EV ${x.ev.toFixed(1)}</small></button>`).join("")}</div>
+      <p class="lab-light-say" id="lab-lsay"></p></section>
     <section class="lab-card"><h3>The <button class="pg-term" data-term="triangle">exposure triangle</button></h3>
       <label class="lab-sl"><span>Shutter</span><input type="range" id="lab-t" min="0" max="${LAB_SHUTTERS.length - 1}"><b id="lab-tv"></b></label>
       <label class="lab-sl"><span>Aperture</span><input type="range" id="lab-n" min="0" max="${LAB_STOPS.length - 1}"><b id="lab-nv"></b></label>
@@ -358,7 +378,8 @@ function labSide() {
     <section class="lab-card"><h3>What you're seeing</h3><ul class="lab-say" id="lab-say"></ul></section>
     <section class="lab-card"><h3>Challenges</h3><div class="lab-chs" id="lab-chs"></div></section>`;
     paintIcons(box);
-    $("#lab-scen").onchange = (e) => { s.scen = e.target.value; labRender(); };
+    box.querySelectorAll("[data-scen]").forEach((b) => b.onclick = () => { s.scen = b.dataset.scen; labRender(); });
+    $("#lab-introx")?.addEventListener("click", () => { localStorage.setItem("lab-intro", "1"); $("#lab-intro").remove(); });
     $("#lab-t").oninput = (e) => { s.t = 1 / LAB_SHUTTERS[+e.target.value]; labRender(); };
     $("#lab-n").oninput = (e) => { s.n = LAB_STOPS[+e.target.value]; labRender(); };
     $("#lab-iso").oninput = (e) => { s.iso = LAB_ISOS[+e.target.value]; labRender(); };
@@ -373,7 +394,11 @@ function labSide() {
   put("#lab-t", LAB_SHUTTERS.indexOf(labNear(LAB_SHUTTERS, 1 / s.t)));
   put("#lab-n", LAB_STOPS.indexOf(labNear(LAB_STOPS, s.n)));
   put("#lab-iso", LAB_ISOS.indexOf(labNear(LAB_ISOS, s.iso)));
-  $("#lab-iso").disabled = s.auto; $("#lab-auto").checked = s.auto; $("#lab-pan").checked = s.pan; $("#lab-scen").value = s.scen;
+  $("#lab-iso").disabled = s.auto; $("#lab-auto").checked = s.auto; $("#lab-pan").checked = s.pan;
+  box.querySelectorAll("[data-scen]").forEach((b) => b.classList.toggle("on", b.dataset.scen === s.scen));
+  { const L = s.scens.find((x) => x.id === s.scen), dv = L.ev - m.ev;
+    $("#lab-lsay").textContent = Math.abs(dv) < 0.2 ? `${L.label}: EV ${L.ev.toFixed(1)}, the light this photo was taken in.`
+      : `${L.label}: EV ${L.ev.toFixed(1)}, ${Math.abs(dv).toFixed(1)} stops ${dv < 0 ? "darker" : "brighter"} than this photo's light (${(2 ** Math.abs(dv)).toFixed(dv > 3 || dv < -3 ? 0 : 1)}x ${dv < 0 ? "less" : "more"} light).`; }
   $("#lab-tv").textContent = labSh(s.t); $("#lab-nv").textContent = `f/${s.n}`; $("#lab-nv").classList.toggle("bad", !M.lensOk);
   $("#lab-isov").textContent = Math.round(s.iso).toLocaleString("en-US");
   $("#lab-lens").hidden = M.lensOk; $("#lab-lens").textContent = `Your lens opens only to f/${m.lens_max}: this is what a faster lens would do.`;
@@ -428,7 +453,7 @@ function labCoach(M) {
 
 // Challenges: goals checked live against the numbers ---------------------------------------------------
 const LAB_CHALLENGES = [
-  { id: "dusk", title: "Freeze the play under the lights", brief: "Stadium lights, a running player: stop the motion without drowning in grain.",
+  { id: "dusk", title: "Freeze the play under the lights", brief: "Field lights at night, a running player: stop the motion without drowning in grain.",
     setup: (s) => Object.assign(s, { scen: "stadium", speed: 5, dir: "across", pan: false, auto: false }),
     goals: (M, m, s) => [[Math.abs(M.delta) <= 0.34, "Exposure within a third of a stop"], [M.motion <= 3, "The player blurs 3 px or less"],
       [s.iso <= M.comfy, `ISO ${M.comfy.toLocaleString("en-US")} or lower`], [M.lensOk, "Within your lens"]],

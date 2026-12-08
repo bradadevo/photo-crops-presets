@@ -138,7 +138,9 @@ const PregameRules = (() => {
     overcast: { "8am": 11.5, noon: 13, "4pm": 12, "6pm": 10.5 },
     mixed: { "8am": 12.5, noon: 14, "4pm": 13, "6pm": 11.5 },
   };
-  const LIGHTS_EV = { stadium: 8.5, gym: 7.5 };  // typical high-school and club lighting (pro venues are 1-2 stops brighter)
+  // Under lights, in EV at ISO 100. Checked against real games (December 2026, youth fields: EV 5.6-6.6; a gym all
+  // day: EV 7.3-7.7). A lit high-school stadium is often about a stop brighter than a club field, pro venues 2-3.
+  const LIGHTS_EV = { stadium: 6.5, gym: 7.5 };
 
   const SHUTTERS = [4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500, 400, 320, 250, 200, 160, 125, 100];
   const STOPS = [1.4, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16];
@@ -331,12 +333,12 @@ const PregameRules = (() => {
     if (doVideo) {
       V = video(i, L);
       if (!doStills) big.push({ k: "Frame rate", v: `4K ${V.fps}p` }, { k: "Shutter", v: V.flicker && L.where !== "sun" ? `1/${V.fps * 2}s` : sh(V.t) }, { k: "Aperture", v: fn(V.n) });
-      big.push({ k: "ND", v: V.nd >= 0.7 ? `${Math.round(V.nd)} stops` : "None" });
+      big.push({ k: "ND", v: V.nd >= 0.7 ? `${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : "None" });
       t1.push({ label: "Frame rate", value: `4K ${V.fps}p`,
         why: V.slow ? "120p plays back at a quarter speed in a 30p edit: slow-motion goals and finishes. Many hybrid bodies crop the frame (about 1.5x) and soften the picture at 4K 120p: check yours in the backyard, and drop to 4K 60p if it does." : "60p is smooth for fast play and still gives 2x slow motion in a 30p reel." });
       t1.push({ label: "Shutter (180° rule)", value: V.flicker ? (L.where === "sun" ? `${sh(V.t)} in daylight, ${shF(V.fps)} under the lights` : shF(V.fps)) : sh(V.t),
         why: `Twice the frame rate gives natural motion blur: faster looks choppy and staccato, slower smears.` + (V.flicker ? ` Under LED lights on 60 Hz power (the US), set the variable shutter to exactly 1/${V.fps * 2} instead of ${sh(V.t)}: it's in step with the lights' pulse, so no rolling bands.` : "") });
-      t1.push({ label: "ND filter", value: V.nd >= 0.7 ? `About ${Math.round(V.nd)} stops (ND${2 ** Math.round(V.nd)})` : "Not needed",
+      t1.push({ label: "ND filter", value: V.nd >= 0.7 ? `About ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"} (ND${2 ** Math.round(V.nd)})` : "Not needed",
         why: V.nd >= 0.7
           ? `To hold ${sh(V.t)} at ${fn(V.n)} and ISO ${V.base} in ${lightName(i, L)}, the light has to come down ${V.nd.toFixed(1)} stops.` + (i.filter === "vnd" ? (V.nd > 6 ? " That's past the clean range of most variable NDs (about 6 stops before the X pattern): stop down to f/5.6 to cut 1–2 stops instead." : " Your VND covers it.") : " Without an ND, you'd need a very fast shutter (choppy, staccato motion) or f/11 and more (no background blur). A variable ND is the fix.")
           : `The light is low enough to shoot ${sh(V.t)} at ${fn(V.n)} without one.` });
@@ -529,7 +531,7 @@ const PregameRules = (() => {
 
   function lightName(i, L) {
     if (L.where === "gym") return "a typical gym (EV 7–8)";
-    if (L.where === "stadium") return "typical stadium lights (EV 8–9)";
+    if (L.where === "stadium") return "typical field lights (EV 6–7; a lit high-school stadium is often a stop brighter)";
     return `${SKIES[i.sky].label.toLowerCase()} at ${TIMES[i.time].label} (EV ${L.start})`;
   }
 
@@ -547,7 +549,7 @@ const PregameRules = (() => {
       : i.framing === "single"
         ? `the group version: ${S ? fn(Math.max(S.n, 5.6)) : "f/5.6"}, Zone, for when the play bunches up`
         : `the isolation version: ${fn(i.aperture)}, Expanded Flexible Spot, for the one-on-ones`;
-    const three = V ? `4K ${V.fps}p, ${V.flicker && L.where !== "sun" ? `1/${V.fps * 2}s` : sh(V.t)}, ${fn(V.n)}${V.nd >= 0.7 ? `, ND about ${Math.round(V.nd)} stops` : ""}` : "";
+    const three = V ? `4K ${V.fps}p, ${V.flicker && L.where !== "sun" ? `1/${V.fps * 2}s` : sh(V.t)}, ${fn(V.n)}${V.nd >= 0.7 ? `, ND about ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : ""}` : "";
     return `Slot 1: ${one}. Slot 2: ${two}. Slot 3 (or the movie position): ${three}. Register each in the camera's memory (MR) slots: switching is one turn of the dial, about half a second, and video settings stay separate from stills, so the 180° shutter never leaks into your stills.`;
   }
 

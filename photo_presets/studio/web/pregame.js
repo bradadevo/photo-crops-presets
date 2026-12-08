@@ -5,7 +5,7 @@
    ~/Documents/Pregame. Loaded after app.js, pregame-rules.js and pregame-learn.js. */
 
 const PGR = PregameRules, PGL = PregameLearn;
-const pg = { view: "wizard", step: 0, answers: { ...PGR.DEFAULTS }, name: "", nameEdited: false, id: null, checked: {},
+const pg = { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {},
   books: [], learn: null, tri: null, quiz: {}, glossary: false, dirty: false };
 
 const PG_STEPS = [
@@ -89,7 +89,7 @@ function renderPgBooks() {
 }
 
 function pgNew() {
-  Object.assign(pg, { view: "wizard", step: 0, answers: { ...PGR.DEFAULTS }, name: "", nameEdited: false, id: null, checked: {}, quiz: {}, tri: null, dirty: false });
+  Object.assign(pg, { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {}, quiz: {}, tri: null, dirty: false });
   renderPgBooks(); renderPgMain();
 }
 
@@ -97,7 +97,7 @@ function pgNew() {
 function pgStartOver(label = "Answers cleared") {
   const keep = JSON.parse(JSON.stringify({ view: pg.view, step: pg.step, answers: pg.answers, name: pg.name, nameEdited: pg.nameEdited, id: pg.id, checked: pg.checked, dirty: pg.dirty }));
   pgNew();
-  toast(label, { small: "Back to question 1 with the starting answers" + (keep.id ? ": your saved playbook is untouched" : ""),
+  toast(label, { small: "Back to question 1 with nothing answered" + (keep.id ? ": your saved playbook is untouched" : ""),
     action: { label: "Undo", run: () => { Object.assign(pg, keep, { quiz: {}, tri: null }); renderPgBooks(); renderPgMain(); } } });
 }
 
@@ -149,22 +149,39 @@ function renderPgMain() {
   renderPgBlueprint(main);
 }
 
+/** The answer a required row still needs (none chosen, or one that no longer fits), per step. */
+function pgMissing(k) {
+  const st0 = PG_STEPS[k];
+  if (st0.optional) return [];
+  return st0.groups.map((g) => ({ g, opts: pgVisible(g) })).filter(({ g, opts }) => opts && !g.optional && !opts.some(([v]) => String(v) === String(pg.answers[g.key])));
+}
+/** The first question with a required row unanswered (or the length when all are done). */
+function pgFirstOpen() {
+  for (let k = 0; k < PG_STEPS.length; k++) {
+    for (const { g, opts } of pgMissing(k)) if (opts.length === 1) pg.answers[g.key] = isNaN(+opts[0][0]) ? opts[0][0] : +opts[0][0];  // the only choice
+    if (pgMissing(k).length) return k;
+  }
+  return PG_STEPS.length;
+}
+
 function renderPgWizard(main) {
   const s = PG_STEPS[pg.step], a = PGR.normalize(pg.answers), last = pg.step === PG_STEPS.length - 1;
-  pg.answers = a;
+  const open = pgFirstOpen(), missing = pgMissing(pg.step), raw = pg.answers;
   const groups = s.groups.map((g) => ({ g, opts: pgVisible(g) })).filter((x) => x.opts);
+  const chosen = (g, k) => g.game ? (a[g.key] || []).includes(k) : raw[g.key] != null && String(raw[g.key]) === String(k);
   main.innerHTML = `<div class="pg-wiz">
-    <div class="pg-prog">${PG_STEPS.map((_, k) => `<button class="${k === pg.step ? "on" : k < pg.step ? "done" : ""}" data-step="${k}" title="Question ${k + 1}">${k + 1}</button>`).join("")}<span class="faint">Question ${pg.step + 1} of ${PG_STEPS.length}</span></div>
+    <div class="pg-prog">${PG_STEPS.map((_, k) => `<button class="${k === pg.step ? "on" : k < open ? "done" : ""}" data-step="${k}" ${k > open ? "disabled" : ""} title="${k > open ? "Answer the questions before this one first" : `Question ${k + 1}`}">${k + 1}</button>`).join("")}<span class="faint">Question ${pg.step + 1} of ${PG_STEPS.length}</span></div>
     <h1>${esc(typeof s.title === "function" ? s.title(a) : s.title)}${s.optional ? ` <span class="pg-opt-tag">Optional</span>` : ""}</h1>
     <p class="pg-why">${icon("info")}<span>${pgLinked(s.why)}</span></p>
     ${groups.map(({ g, opts }) => `<div class="pg-group">${g.label ? `<h3>${esc(g.label)}</h3>` : ""}
-      <div class="pg-opts${opts.length > 4 ? " many" : ""}">${opts.map(([k, o]) => `<button class="pg-opt${(g.game ? (a[g.key] || []).includes(k) : String(a[g.key]) === String(k)) ? " on" : ""}" data-key="${g.key}" data-val="${esc(k)}"${g.optional ? ' data-opt="1"' : ""}>
+      <div class="pg-opts${opts.length > 4 ? " many" : ""}">${opts.map(([k, o]) => `<button class="pg-opt${chosen(g, k) ? " on" : ""}" data-key="${g.key}" data-val="${esc(k)}"${g.optional ? ' data-opt="1"' : ""}>
         ${g.icons?.[k] ? icon(g.icons[k]) : ""}<b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</button>`).join("")}</div></div>`).join("")}
-    ${a.sport === "basketball" && pg.step === 4 ? `<p class="faint">Basketball is indoors: the light is the gym's.</p>` : ""}
+    ${a.sport === "basketball" && groups.some(({ g }) => g.key === "time") ? `<p class="faint">Basketball is indoors: the light is the gym's.</p>` : ""}
     <div class="pg-nav"><button class="btn ghost" id="pg-back" ${pg.step === 0 ? "hidden" : ""}>${icon("left")} Back</button>
       <button class="btn ghost" id="pg-clear" title="Clear every answer and start again from question 1">${icon("x")} Clear answers</button><span style="flex:1"></span>
-      ${pg.id || pg.answeredOnce ? `<button class="btn ghost" id="pg-jump">See the blueprint</button>` : ""}
-      <button class="btn primary" id="pg-next">${last ? `${icon("check")} Build my Gameday Blueprint` : s.optional && !groups.some(({ g }) => a[g.key] != null) ? `Skip ${icon("right")}` : `Next ${icon("right")}`}</button></div></div>`;
+      ${missing.length ? `<span class="pg-need">Pick ${missing.length > 1 ? "one in each row" : "one"} to go on</span>` : ""}
+      ${open === PG_STEPS.length && !last ? `<button class="btn ghost" id="pg-jump">See the blueprint</button>` : ""}
+      <button class="btn primary" id="pg-next" ${missing.length ? "disabled" : ""}>${last ? `${icon("check")} Build my Gameday Blueprint` : s.optional && !groups.some(({ g }) => raw[g.key] != null) ? `Skip ${icon("right")}` : `Next ${icon("right")}`}</button></div></div>`;
   paintIcons(main);
   main.querySelectorAll(".pg-opt").forEach((b) => b.onclick = () => {
     const v = b.dataset.val, key = b.dataset.key;
@@ -181,10 +198,12 @@ function renderPgWizard(main) {
   $("#pg-clear").onclick = () => pgStartOver();
   $("#pg-back").onclick = () => { pg.step = Math.max(0, pg.step - 1); renderPgMain(); };
   $("#pg-jump")?.addEventListener("click", () => pgBuild());
-  $("#pg-next").onclick = () => last ? pgBuild() : (pg.step++, renderPgMain());
+  $("#pg-next").onclick = () => missing.length ? null : last ? pgBuild() : (pg.step++, renderPgMain());
 }
 
 function pgBuild() {
+  const open = pgFirstOpen();
+  if (open < PG_STEPS.length) { pg.step = open; renderPgMain(); return; }  // (never a blueprint from answers nobody gave)
   pg.answers = PGR.normalize(pg.answers);
   pg.answeredOnce = true;
   if (!pg.nameEdited) pg.name = PGR.name(pg.answers);
@@ -211,9 +230,11 @@ const PG_LEVEL = { critical: "Critical", warn: "Heads up", tip: "Pro tip" };
 function renderPgBlueprint(main) {
   const bp = PGR.build(pg.answers);
   const notTxt = (t) => t.replace(/^Not ([a-z])(?!\/)/, (_, c) => c.toUpperCase()).replace(/^Not /, "");
-  const card = (x) => `<article class="pg-set"><div class="k">${pgLinked(x.label)}</div><div class="v">${esc(x.value)}</div><p>${pgLinked(x.why)}</p>
-    ${x.not || x.ties ? `<div class="pg-teach">${x.not ? `<div class="no"><b>Why not</b><span>${pgLinked(notTxt(x.not))}</span></div>` : ""}${x.ties ? `<div class="ties"><b>Works with</b><span>${pgLinked(x.ties)}</span></div>` : ""}</div>` : ""}</article>`;
-  const alert = (x) => `<article class="pg-alert is-${x.level}"><div class="lv">${PG_LEVEL[x.level]}</div><b>${esc(x.title)}</b><p>${pgLinked(x.text)}</p></article>`;
+  const open = pg.whyAll ? " open" : "";
+  const card = (x) => `<details class="pg-set"${open}><summary><span class="k">${esc(x.label)}</span><span class="v">${esc(x.value)}</span><i class="pg-chev" data-i="chev"></i></summary>
+    <div class="pg-body"><p>${pgLinked(x.why)}</p>
+    ${x.not || x.ties ? `<div class="pg-teach">${x.not ? `<div class="no"><b>Why not</b><span>${pgLinked(notTxt(x.not))}</span></div>` : ""}${x.ties ? `<div class="ties"><b>Works with</b><span>${pgLinked(x.ties)}</span></div>` : ""}</div>` : ""}</div></details>`;
+  const alert = (x) => `<details class="pg-alert is-${x.level}"${open || (x.level === "critical" ? " open" : "")}><summary><span class="lv">${PG_LEVEL[x.level]}</span><b>${esc(x.title)}</b><i class="pg-chev" data-i="chev"></i></summary><div class="pg-body"><p>${pgLinked(x.text)}</p></div></details>`;
   const head = (n, title, line, badge, cls = "") => `<header class="pg-th"><span class="n ${cls}">${n}</span><div><h2>${esc(title)}</h2><p>${esc(line)}</p></div>${badge ? `<em>${esc(badge)}</em>` : ""}</header>`;
   const tiers = bp.tiers.map((t) => `<section class="pg-tier t${t.id}">${head(t.id, t.title, PG_TIER_LINE[t.id] || "", t.badge)}
     ${t.items ? `<div class="${t.items[0]?.level ? "pg-alerts" : "pg-sets"}">${t.items.map((x) => x.level ? alert(x) : card(x)).join("")}</div>` : ""}
@@ -235,17 +256,20 @@ function renderPgBlueprint(main) {
             <button role="menuitem" data-x="md">Markdown and JSON<small>Into ~/Documents/Pregame</small></button></div></div>
         <button class="btn primary" id="pg-save">${icon("save")} ${pg.id && !pg.dirty ? "Saved" : "Save"}</button></div></header>
     <div class="pg-big">${bp.big.map((b) => `<div><small>${esc(b.k)}</small><b>${esc(b.v)}</b></div>`).join("")}</div>
-    <p class="pg-hint">${icon("info")} Tap any photography term for a plain-English explanation with your numbers.</p>
-    ${bp.numbers.stills ? pgTriangle(bp) : ""}
+    <div class="pg-bar"><p class="pg-hint">${icon("info")} Tap a setting to see why it was chosen. Tap any photography term for its meaning with your numbers.</p>
+      <label class="pg-switch"><input type="checkbox" id="pg-whyall" ${pg.whyAll ? "checked" : ""}><span></span> Show every why</label></div>
     ${tiers}
     <section class="pg-tier pg-ideal">${head("★", "The ideal setup for this game", "Your kit, your spot and the light, against what this game really needs.", "", "star")}
       <p class="pg-verdict">${pgLinked(bp.ideal.verdict)}</p>
-      <div class="pg-alerts">${bp.ideal.items.map((x) => `<article class="pg-alert is-${x.tag}"><div class="lv">${esc(x.label)}</div><b>${esc(x.title)}</b><p>${pgLinked(x.text)}</p></article>`).join("")}</div>
+      <div class="pg-alerts">${bp.ideal.items.map((x) => `<details class="pg-alert is-${x.tag}"${open}><summary><span class="lv">${esc(x.label)}</span><b>${esc(x.title)}</b><i class="pg-chev" data-i="chev"></i></summary><div class="pg-body"><p>${pgLinked(x.text)}</p></div></details>`).join("")}</div>
       ${["spot", "goal", "age"].some((k) => bp.inputs[k]) ? "" : `<p class="faint">Worked out from a typical ${esc(PGR.SPORTS[bp.inputs.sport].label.toLowerCase())} game. <button class="pg-link" id="pg-game">Answer the three game questions</button> (where you stand, the shot, who's playing) and it's worked out for yours.</p>`}</section>
-    ${pgQuiz(bp)}
+    <section class="pg-tier pg-practice">${head("✎", "Practice", "Try your numbers on the exposure triangle and on a real photo, then test yourself.", "", "pen")}
+      ${bp.numbers.stills ? pgTriangle(bp) : ""}
+      ${pgQuiz(bp)}</section>
     <p class="faint pg-after">After the game, drop your best and your worst frames on <button class="pg-link" id="pg-eval">Evaluate</button>: it measures who was sharp, why not, and what to change, the other half of this loop.</p>
   </div>`;
   paintIcons(main);
+  $("#pg-whyall").onchange = (e) => { pg.whyAll = e.target.checked; main.querySelectorAll("details.pg-set, details.pg-alert").forEach((d) => { d.open = pg.whyAll || d.classList.contains("is-critical"); }); };
   $("#pg-over").onclick = () => pgStartOver("Started over");
   $("#pg-edit").onclick = () => { pg.view = "wizard"; pg.step = 0; renderPgMain(); };
   $("#pg-save").onclick = pgSave;
@@ -373,7 +397,25 @@ async function pgLab(bp) {
   // from a blueprint with stills numbers: its settings and light; otherwise the photo as it was shot
   const preset = bp?.numbers.stills ? { t: pg.tri?.t || bp.numbers.stills.t, n: pg.tri?.n || bp.numbers.stills.n, ev: pg.tri?.phase === "end" ? bp.light.end : bp.light.start } : null;
   if (!photos.length) {
-    toast("The Lab needs a photo with players in it", { small: "Add one in Evaluate and evaluate it, then come back", action: { label: "Open Evaluate", run: () => { st.mode = "check"; render(); } } });
+    const m0 = modal(`<header><h2>Pick a photo for the Lab</h2></header><div class="body"><p style="margin-top:0">The Lab redraws one of your own photos at other light and settings. Pick a game photo with players in it, taken with the camera (not a phone or an edited export: the Lab reads the camera's settings from it).</p>
+      <p class="faint">It's evaluated first (about 10 seconds), then the Lab opens.</p></div>
+      <footer><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="lab-pick">Choose a photo…</button></footer>`);
+    m0.querySelector("#lab-pick").onclick = async () => {
+      closeModal();
+      const r0 = await api("/api/check/choose", { kind: "files" }).catch(() => null);
+      const id = r0?.added?.[0];
+      if (!id) return;
+      await api("/api/check/assess", { ids: [id] }).catch(() => null);
+      const wait = toast("Evaluating your photo for the Lab", { sticky: true, spin: true, small: "Finding the players and the focus" });
+      for (let k = 0; k < 120; k++) {
+        const st0 = await api("/api/check/state", undefined, { quiet: true }).catch(() => null);
+        const f = st0?.files.find((x) => x.id === id);
+        if (f?.state === "done") { wait.close(); return f.kind === "photo" ? openLab(id, preset) : toast("That's a video: the Lab works on photos", { bad: true }); }
+        if (!f || f.state === "error" || f.state === "new") { wait.close(); toast("That photo couldn't be evaluated", { bad: true, small: "Try another, straight from the camera" }); return; }
+        await new Promise((ok) => setTimeout(ok, 1000));
+      }
+      wait.close();
+    };
     return;
   }
   if (photos.length === 1) return openLab(photos[0].id, preset);

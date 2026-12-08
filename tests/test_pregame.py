@@ -20,7 +20,7 @@ for (const filter of Object.keys(R.FILTERS)) for (const level of ["beginner", "a
   const bp = R.build({ mode, sport, sensor, aperture, focal, framing, kit, time, sky, filter, level }); n++;
   const txt = JSON.stringify(bp) + R.markdown(bp) + R.cheatSheet(bp) + JSON.stringify(L.quiz(bp))
     + JSON.stringify(L.TERMS.map((t) => L.explain(t.id, bp)));
-  if (/NaN|undefined|Infinity|Sony|a7 ?IV|a6600|S-Log/i.test(txt)) bad.push([mode, sport, time, sky, filter, level]);
+  if (/NaN|undefined|Infinity|(?<![\d.])1 stops\b|Sony|a7 ?IV|a6600|S-Log/i.test(txt)) bad.push([mode, sport, time, sky, filter, level]);
 }
 // the sport's own optional questions: every combination of answers (none, one, several) on every sport
 const subsets = (keys) => keys.reduce((all, k) => all.concat(all.map((x) => [...x, k])), [[]]);
@@ -31,14 +31,14 @@ for (const mode of Object.keys(R.MODES)) for (const focal of [70, 200, 400, 600]
   if (spot.length) a.spot = spot; if (goal.length) a.goal = goal; if (age.length) a.age = age;
   const bp = R.build(a); n++;
   const txt = JSON.stringify(bp) + R.markdown(bp) + R.cheatSheet(bp);
-  if (/NaN|undefined|Infinity|Sony|a7 ?IV|a6600|S-Log/i.test(txt) || !bp.ideal.items.length) bad.push([mode, sport, spot, goal, age]);
+  if (/NaN|undefined|Infinity|(?<![\d.])1 stops\b|Sony|a7 ?IV|a6600|S-Log/i.test(txt) || !bp.ideal.items.length) bad.push([mode, sport, spot, goal, age]);
 }
 // what holds the camera, on every mode, sport, lens, filter, time and level
 for (const rig of Object.keys(R.RIGS)) for (const mode of Object.keys(R.MODES)) for (const sport of Object.keys(R.SPORTS))
 for (const focal of [70, 200, 400, 600]) for (const filter of Object.keys(R.FILTERS)) for (const time of Object.keys(R.TIMES)) for (const level of ["beginner", "advanced"]) {
   const bp = R.build({ rig, mode, sport, focal, filter, time, level }); n++;
   const txt = JSON.stringify(bp) + R.markdown(bp) + R.cheatSheet(bp) + JSON.stringify(L.TERMS.map((t) => L.explain(t.id, bp)));
-  if (/NaN|undefined|Infinity|Sony|a7 ?IV|a6600|S-Log|Ronin|DJI/i.test(txt)) bad.push([rig, mode, sport, focal, filter, time]);
+  if (/NaN|undefined|Infinity|(?<![\d.])1 stops\b|Sony|a7 ?IV|a6600|S-Log|Ronin|DJI/i.test(txt)) bad.push([rig, mode, sport, focal, filter, time]);
 }
 const gim = R.build({ mode: "video", rig: "gimbal", focal: 400 }), still = R.build({ mode: "stills", rig: "gimbal" });
 const rigs = { gimStab: gim.tiers[0].items.find((x) => x.label === "Stabilization").value, gimMode: gim.tiers[1].items.some((x) => x.label === "Gimbal mode"),
@@ -50,7 +50,7 @@ for (const sensor of ["ff", "apsc"]) for (const lens of [null, "ff", "apsc"]) fo
 for (const focal of [70, 200, 400, 600]) for (const time of Object.keys(R.TIMES)) {
   const a = { sensor, mode, sport, focal, time }; if (lens) a.lens = lens;
   const bp = R.build(a); n++;
-  if (/NaN|undefined|Infinity|Sony|a7 ?IV|a6600|S-Log/i.test(JSON.stringify(bp) + R.markdown(bp) + R.cheatSheet(bp) + JSON.stringify(L.TERMS.map((t) => L.explain(t.id, bp))))) bad.push([sensor, lens, mode, sport, focal, time]);
+  if (/NaN|undefined|Infinity|(?<![\d.])1 stops\b|Sony|a7 ?IV|a6600|S-Log/i.test(JSON.stringify(bp) + R.markdown(bp) + R.cheatSheet(bp) + JSON.stringify(L.TERMS.map((t) => L.explain(t.id, bp))))) bad.push([sensor, lens, mode, sport, focal, time]);
 }
 const kids = R.build({ sport: "soccer", age: "kids", time: "night" }), pros = R.build({ sport: "soccer", age: "adults", time: "night" });
 const tags = (a) => R.build(a).ideal.items.map((x) => x.tag);

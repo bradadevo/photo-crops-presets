@@ -516,6 +516,9 @@ standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,
   ND…) for a plain explanation, a picture of it, what it means with this game's numbers and something to
   try; **Glossary** lists them all. **Your numbers on the exposure triangle** trades stops live (ISO, motion,
   sharp zone, grain); **Test yourself** asks three questions built from the blueprint.
+- Nothing is pre-answered: each required question waits for a choice, and the blueprint is never built from
+  answers nobody gave. The blueprint opens short (each setting and its value); tap one for why, or switch on
+  **Show every why**. Your numbers on the exposure triangle and the quiz are under **Practice** at the end.
 - **Clear answers** (in the questions) and **Start over** (on the blueprint) begin again from question 1, with Undo.
   The **Stops Lab** card on the left opens the Lab on one of your evaluated photos.
 - **Playbooks** on the left: Save (named `Sport_Mode_Time_Weather_Date`, renamable), open, duplicate,
@@ -544,6 +547,10 @@ by where the people stand, the far background at 80 m. Then `web/lab.js`:
 - **What you're seeing** says it all in numbers (blur in pixels, the zone in meters, stops too bright or dark),
   and five **Challenges** (freeze the play under the lights, both players sharp, melt the background, noon
   without blown whites, pan with a runner) check their goals live.
+
+In the Lab the light is a row of buttons from noon sun to field lights at night (EV 6.5, checked against real
+youth games; a gym is EV 7.5). **Before / after** under the photo splits it: drag the line to compare. Opened
+with no evaluated photo, it asks for one of yours, evaluates it and opens. A first-run guide explains the steps.
 
 **Mute tab** (video noise reduction: it mutes the picture's grain, never the
 sound, which is copied as it is): one clip or many.
