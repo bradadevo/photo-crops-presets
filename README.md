@@ -114,7 +114,26 @@ background wait for that photo's cut-out and say so (**Finding the players in
 this photo…**); every other look is ready at once. An edited copy that only
 changes light or color reuses the original's players.
 
-**2. Pick looks**: the looks are a compact list that scales to hundreds:
+**The chain: As shot → Your edit → looks** (docs/plans/looks-clarity.md). Said the same way everywhere:
+- **As shot** is your photo file. It is never changed. It's the first tile in the strip (with a lock), and
+  **Show the file** finds it in Finder.
+- **Your edit** is your changes to the photo (light, color, crop, removals). Its tile says **edited**. It saves
+  by itself (**Saved ✓** at the top of the Edit panel), **⌘Z** undoes, and **Start over** puts it back to the
+  photo as shot (with Undo). Removing looks never removes it: **Remove all looks** (in the strip's **⋯** menu)
+  says "Your edit stays", and Delete on it does nothing.
+- **Looks** are made from Your edit or from As shot: **Make looks from** at the top of **Styles** (remembered
+  for each photo). Each look's tile and bar say which. Change Your edit after making a look from it, and the
+  look shows **Update**: it's made again on Your edit as it is now, keeping its own sliders and edits
+  (**Update N looks** above the strip does them all).
+- The top of the **Edit** panel says what you're changing: "Editing **Stadium Night** of lincoln.jpg · made from
+  Your edit · Change Your edit". A look's sliders change that look only; **What's under this look** lists
+  Your edit's changes.
+- **Export** says what it saves ("Export Stadium Night", "Export Your edit", "Export 3 picks"), shows each
+  picture with its name, and says the photo file stays as shot. Any picture can be exported at any time.
+- Until your first export, a line over the photo shows the steps: **① Edit (optional) → ② Add looks → ③ Export
+  any time**, the one you're on lit.
+
+**2. Pick looks** (the **Styles** tab): the styles are a compact list that scales to hundreds:
 **Favorites** (the star on a row) and **Recently used** on top, then each
 group (Bold, Editorial, Studio, Watercolor, Anime, Oil painting, Comic book,
 Pencil and ink, Mine). Each row has a small picture of **your own photo in
@@ -522,7 +541,8 @@ standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,
 - For video and hybrid, the first question optionally asks the **video format**: 4K or 1080p, and 24, 30, 60 or 120p.
   It sets the shutter (exact, as the variable shutter takes it: 1/120, never rounded to 1/125), the flicker-safe
   shutter under lights (1/60 at 24 and 30p, 1/120 at 60 and 120p), the ND, the card speed and the storage. Skipped,
-  Pregame picks (4K 60p, or 4K 120p for advanced outdoor sports).
+  Pregame picks 4K 60p (2x slow motion, the sweet spot for highlight reels); 120p is offered, and its why says it's
+  usually overkill (a stop less light, bigger files, a cropped and softer picture at 4K on many bodies).
 - **Where to stand** (soccer, a pilot): a to-scale aerial view of the field with six spots (end line, corner
   flag, sideline at the attacking box, halfway, the other end line, the stands). From each, a soft triangle to
   the action it's for (the area you follow the play through) with a bright one inside it: what your lens frames

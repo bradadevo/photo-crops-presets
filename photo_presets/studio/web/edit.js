@@ -71,6 +71,8 @@ function updateSlot(s, { keepPane = false } = {}) {
   const i = st.slots.findIndex((x) => x.id === s.id);
   if (i < 0) return;
   st.slots[i] = s;
+  if (st.current === s.id) markSaved();
+  if (isEdit(s)) { clearTimeout(updateSlot.t); updateSlot.t = setTimeout(refresh, 700); }   // (Your edit changed: its looks may now say Update)
   if (st.current === s.id) {
     const img = $("#frame img.after");
     const sameGeometry = img && img.dataset.base === `${s.width}x${s.height}` && !st.tool && !st.fixing;
@@ -330,7 +332,7 @@ const fmtVal = (k, v, unit) => k === "strength" ? `${Math.round(v)}%` : unit ===
   : `${v > 0 ? "+" : ""}${(+v).toFixed(2)}${unit ? " " + unit : ""}`;
 
 let editSig = "";
-const paneSignature = (cur) => `${cur.id}:${cur.ver}:${familyOf(cur.edits?.poster) ? familySlots(familyOf(cur.edits.poster)).map((s) => s.id + s.state).join(",") : ""}:${st.photos.find((p) => p.id === cur.photo)?.edited}:${st.photos.length}:${st.areaSel}:${st.textSel}:${hist.undo.length}:${hist.redo.length}:${st.tool}`;
+const paneSignature = (cur) => `${cur.id}:${cur.ver}:${cur.stale}:${cur.edited}:${cur.from_edit}:${familyOf(cur.edits?.poster) ? familySlots(familyOf(cur.edits.poster)).map((s) => s.id + s.state).join(",") : ""}:${st.photos.find((p) => p.id === cur.photo)?.edited}:${st.photos.length}:${st.areaSel}:${st.textSel}:${hist.undo.length}:${hist.redo.length}:${st.tool}`;
 
 function renderEdit(cur) {
   if (cur.state !== "done") {  // a photo being got ready to edit: said plainly, right here
@@ -408,7 +410,7 @@ function renderEdit(cur) {
       <summary><h3>${title}</h3>${count(used(ADV_KEYS[g]))}${icon("chev")}</summary><div class="group-body">${rows ? rows.map(sliderRow).join("") : advBody[g]}</div></details>`).join(""),
     false, count(used(Object.values(ADV_KEYS).flat())));
   pane.innerHTML = `
-    <div class="edit-head"><div class="adj-title"><b>${esc(cur.look)}</b><span>${esc(photo?.name || "")}</span></div>
+    <div class="edit-head"><div class="adj-title">${editingHead(cur, photo)}</div>
       <div class="undo-btns"><button class="icon-btn" id="e-undo" title="Undo (⌘Z)" ${off(!hist.undo.length, "Nothing to undo yet: your edits can be undone here, one step at a time.")}>${icon("undo")}</button>
       <button class="icon-btn" id="e-redo" title="Redo (⇧⌘Z)" ${off(!hist.redo.length, "Nothing to redo: after an undo, this puts it back.")}>${icon("redo")}</button></div></div>
     <div class="tools">
@@ -422,7 +424,7 @@ function renderEdit(cur) {
       ${tool("background", "image", "Background", "Put the player in front of a new background (or right-click the picture)")}
       ${tool("cutout", "wand", "Cut-out", "Fix what counts as the player: click, paint, refine hair")}
     </div>
-    ${cur.look === "Original" ? `<button class="btn wide on-top" id="e-on-top" ${off(!photo?.edited, "Edit the photo first (light, color, crop, or remove something), then put a look on top of it. Example: lower the player's light, then add Stadium Lights for a night shot.")} title="Pick looks to go on top of this edit (they keep your light, color, crop and removals)">${icon("layers")} Add a look on top of this edit</button>` : ""}
+    ${cur.look === "Original" ? `<button class="btn wide on-top" id="e-on-top" ${off(!photo?.edited, "Edit the photo first (light, color, crop, or remove something), then put a look on top of it. Example: lower the player's light, then add Stadium Night for a night shot.")} title="Pick styles to go on top of Your edit (they keep your light, color, crop and removals)">${icon("layers")} Next: add looks on top of ${YOUR_EDIT}</button>` : ""}
     ${design ? `<div class="working">${parts[design]}</div>` : ""}
     ${group("light", "Light", SLIDERS.light.map(sliderRow).join(""))}
     ${group("color", "Color", SLIDERS.color.map(sliderRow).join(""))}
@@ -431,7 +433,8 @@ function renderEdit(cur) {
       <label class="toggle"><input type="checkbox" id="e-fill" ${a.auto_fill ? "checked" : ""}><span><b>Auto fill light</b><small>Lifts a backlit or shaded player</small></span></label>`)}
     ${advanced}
     ${Object.entries(parts).filter(([k, html]) => k !== design && html).map(([, html]) => html).join("")}
-    <div class="inline"><button class="btn" id="e-reset" title="Back to the look as it was made">Reset all</button>
+    <div class="inline">${isEdit(cur) ? `<button class="btn" id="e-reset" title="${YOUR_EDIT} back to the photo as shot (Undo puts it back)" ${off(!cur.edited, "Nothing to start over: there are no changes yet.")}>Start over</button>`
+      : `<button class="btn" id="e-reset" title="${esc(cur.look)} back to how it was made (Undo puts it back)">Reset ${esc(cur.look)}</button>`}
       ${same > 1 ? `<button class="btn" id="e-all" style="flex:1" title="These light, color and look settings on every picture in this look">${icon("copy")} Use on all ${same}</button>` : ""}</div>
     <div class="section"><h3>This photo</h3><div class="actions">
       ${e.removals?.length ? `<p class="notes">${plural(e.removals.length, "thing")} removed from this look · ⌘Z puts the last one back</p>` : ""}
@@ -511,7 +514,7 @@ function bindEditPane(cur, pane) {
   $("#e-on-top", pane)?.addEventListener("click", () => {  // pick looks for the photo as edited
     st.fromEdits = true; store.set("fromEdits", true);
     st.activePhoto = cur.photo; st.scope = "one"; st.tab = "looks"; renderTabs();
-    toast("Pick looks, then Make: they go on top of your edit", { small: "\"From: My edit\" is on in the Looks panel" });
+    toast("Pick styles, then Make: they go on top of Your edit", { small: "\"Make looks from: Your edit\" is at the top of Styles" });
   });
   $("#e-redo", pane).onclick = redo;
   pane.querySelectorAll("[data-tool]").forEach((b) => b.onclick = () => setTool(b.dataset.tool));
@@ -541,7 +544,9 @@ function bindEditPane(cur, pane) {
   $("#e-kit-clear", pane)?.addEventListener("click", () => setAdj((v) => { v.kit_color = ""; v.kit_pop = 0; }));
   $("#e-fill", pane).onchange = (ev) => { const before = snapshot(slotById(cur.id)); vals.auto_fill = ev.target.checked; sendAdjust(cur.id, vals);
     afterSend(() => pushHist({ type: "slot", sid: cur.id, before, after: snapshot(slotById(cur.id)) })); };
+  bindEditingHead(pane, cur);
   $("#e-reset", pane).onclick = async () => {
+    if (isEdit(cur)) { if (cur.edited) startOver(slotById(cur.id) || cur); return; }
     const before = snapshot(cur);
     const s = await api(`/api/slots/${cur.id}/edit`, { adjust: {}, edits: {} });
     pushHist({ type: "slot", sid: cur.id, before, after: snapshot(s) });

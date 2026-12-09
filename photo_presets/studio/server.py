@@ -170,6 +170,14 @@ class Slot:
                        edits=r.edits, ai=timing.uses_ai(r.recipe), cutout=pipeline.needs_cutout(r.recipe),
                        fixes=len(E.fixes_for(r)), removed=len(E.removals.get(str(r.source), [])),
                        tune=next(([f.x, f.y] for f in E.fixes_for(r) if f.kind == "tune"), [0, 0]))
+            # the chain (docs/plans/looks-clarity.md): your edit, and the looks made from it (and whether it changed since)
+            if self.look == "Original":
+                out["edited"] = _is_edited(r)
+            else:
+                out["from_edit"] = _from_edit(r)
+                if out["from_edit"]:
+                    o = _edited_original(self.photo)
+                    out["stale"] = o is None or E.bake_path(o.result, EDITED) != Path(r.source)
         return out
 
 
@@ -1289,7 +1297,7 @@ def _shut_down() -> None:
 @app.get("/api/state")
 def state():
     with S.lock:
-        photos = [{"id": p.id, "name": p.name, "edited": _edited_original(p.id) is not None,
+        photos = [{"id": p.id, "name": p.name, "path": str(p.path), "edited": _edited_original(p.id) is not None,
                    "edit": edit_token(p.id, True)} for p in S.photos.values()]
         slots = [s.public() for s in S.slots.values()]
         tasks = [t.public() for t in S.tasks.values() if t.state == "running" or time.time() - t.started < 600]
@@ -1624,16 +1632,47 @@ async def frames(pid: int):
 ORIGINAL = {"name": "Original", "description": "The photo as shot, to edit as it is", "steps": []}
 
 
+def _is_edited(r: "Result") -> bool:
+    """Your edit has something in it that a look made on top would keep (light, color, crop, removals...)."""
+    e = {k: v for k, v in (r.edits or {}).items() if k not in ("texts", "logos", "poster")}
+    return bool(edits.edited(e) or pipeline.adjusted(r.recipe))
+
+
+def _from_edit(r: "Result") -> bool:
+    """The look was made on top of your edit (from its saved copy), not from the photo as shot."""
+    try:
+        return Path(r.source).resolve().is_relative_to(EDITED.resolve())
+    except (OSError, ValueError):
+        return False
+
+
 def _edited_original(pid: int) -> "Slot | None":
     """The photo's own picture, edited (light, color, crop, removals...): to make looks on top of."""
     with S.lock:
         for s in S.slots.values():
             if s.photo == pid and s.look == "Original" and s.state == "done" and s.result is not None:
-                r = s.result
-                e = {k: v for k, v in (r.edits or {}).items() if k not in ("texts", "logos", "poster")}
-                if edits.edited(e) or pipeline.adjusted(r.recipe):
+                if _is_edited(s.result):
                     return s
     return None
+
+
+@app.post("/api/slots/{sid}/update")
+async def update_look(sid: int):
+    """A look made from your edit, made again from your edit as it is now: the look's own sliders and edits kept."""
+    s = S.slot(sid)
+    if s.result is None or s.look == "Original" or not _from_edit(s.result):
+        raise HTTPException(400, "This look isn't made from your edit")
+    o = _edited_original(s.photo)
+    src = await asyncio.wrap_future(W.submit(RUN, E.bake, o.result, EDITED)) if o is not None else S.photo(s.photo).path
+    r = s.result
+    s.state, s.started, s.extra, s.loading = "now", time.time(), 0.0, False
+    try:
+        new = await asyncio.wrap_future(W.submit(RUN, lambda: dataclasses.replace(E._one(src, r.crop, r.recipe, r.seed), edits=r.edits)))
+    except Exception:
+        s.state = "done"
+        raise
+    s.result, s.source, s.ver, s.state, s.full = new, (str(src) if src != S.photo(s.photo).path else ""), s.ver + 1, "done", None
+    return s.public()
 
 
 @app.post("/api/photos/{pid}/original")

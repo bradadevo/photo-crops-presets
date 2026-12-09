@@ -69,9 +69,13 @@
           <select id="show" class="show" aria-label="Show" title="Show every look, only your picks, or by stars"></select>
           <button id="keep-all" class="chip-btn" title="Pick every finished look">Pick all</button>
           <button id="keep-none" class="chip-btn" title="Un-pick them all">Clear picks</button>
-          <button id="drop-unpicked" class="chip-btn" title="Remove every look you did not pick (undo is one click)">Remove unpicked</button>
-          <button id="drop-picked" class="chip-btn" title="Remove the looks you picked: for when you pick the ones to throw away (undo is one click)" hidden>Remove picked</button>
-          <button id="clear-looks" class="chip-btn" title="Take every look out of this session (your photos and exports stay)">Remove all</button>
+          <button id="update-all" class="chip-btn upd-all" title="Your edit changed after these looks were made: make them again on it (their own sliders and edits are kept)" hidden>Update</button>
+          <span class="more-wrap"><button id="strip-more" class="chip-btn" aria-haspopup="menu" title="Remove looks" aria-label="Remove looks"><i data-i="more"></i></button>
+            <div id="strip-menu" class="menu" role="menu" hidden>
+              <button id="drop-unpicked" role="menuitem" title="Remove every look you did not pick (undo is one click)">Remove unpicked looks</button>
+              <button id="drop-picked" role="menuitem" title="Remove the looks you picked: for when you pick the ones to throw away (undo is one click)" hidden>Remove picked looks</button>
+              <button id="clear-looks" role="menuitem" title="Take every look out of this session. Your edit, your photos and your exports stay">Remove all looks…</button>
+              <p class="menu-note">Your edit always stays. Undo puts looks back.</p></div></span>
           <div class="seg small" role="group" aria-label="View">
             <button id="view-single" class="on" title="One at a time"><i data-i="single"></i></button>
             <button id="view-grid" title="Contact sheet: every look big (G)"><i data-i="grid"></i></button>
@@ -90,10 +94,11 @@
 
   <aside class="inspector" id="inspector" aria-label="Looks and adjustments">
     <div class="tabs" role="tablist">
-      <button role="tab" data-tab="looks" class="on" title="Looks to pick, shown on your photo">Looks</button>
+      <button role="tab" data-tab="looks" class="on" title="Styles to pick, shown on your photo: each one you make is a look">Styles</button>
       <button role="tab" data-tab="edit">Edit</button>
     </div>
     <div id="pane-looks" class="pane looks-pane">
+      <div id="make-from" class="make-from"></div>
       <div class="looks-head">
         <label class="search"><i data-i="search"></i><input id="look-search" type="search" placeholder="Search looks" autocomplete="off"></label>
         <div id="look-filters" class="filters" role="group" aria-label="Look groups"></div>
@@ -112,6 +117,7 @@
 <div id="modal-root"></div>
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <script src="/static/app.js"></script>
+<script src="/static/chain.js"></script>
 <script src="/static/edit.js"></script>
 <script src="/static/custom.js"></script>
 <script src="/static/background.js"></script>
