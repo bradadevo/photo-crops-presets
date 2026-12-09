@@ -499,6 +499,8 @@ function renderStrip() {
   show.innerHTML = [["all", "All"], ["picks", `Picks (${kept})`], ...[1, 2, 3, 4, 5].map((n) => [String(n), "★".repeat(n) + (n < 5 ? " and up" : "")])]
     .map(([v, l]) => `<option value="${v}" ${st.show === v ? "selected" : ""}>${l}</option>`).join("");
   $("#keep-none").hidden = !kept;
+  const xp = $("#export-picks");
+  xp.hidden = !kept; xp.innerHTML = `${icon("export")} Export ${plural(kept, "pick")}`;
   $("#drop-unpicked").hidden = !done;
   setOff($("#drop-unpicked"), !kept || kept === done, kept ? "Every look is picked, so there's nothing unpicked to remove."
     : "Pick the looks to keep first (Space, or the ✓ on each), then this removes the rest.");
@@ -1171,6 +1173,9 @@ function renderLooks(full = false) {
     grid.tabIndex = 0;
     grid.innerHTML = html || `<div class="no-looks">No looks match “${esc(st.query)}”.</div>`;
     grid.querySelectorAll(".look").forEach((b) => {
+      b.draggable = true;   // (drag a style onto the looks at the bottom, or onto the photo: it's made)
+      b.ondragstart = (e) => styleDragStart(e, b.dataset.name);
+      b.ondragend = styleDragEnd;
       b.onmouseenter = () => { markRow(b); tryOn(b.dataset.name); };
       b.onmouseleave = tryOff;
       b.onclick = (e) => {
@@ -1840,6 +1845,7 @@ window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth =
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", async (e) => {
   e.preventDefault(); dragDepth = 0; $("#drop").hidden = true;
+  if ([...(e.dataTransfer?.types || [])].includes(STYLE_TYPE)) { styleDrop(e); return; }
   if (st.mode === "check") { ckUpload(await droppedFiles(e.dataTransfer)); return; }
   if (st.mode === "mute") { muUpload(await droppedFiles(e.dataTransfer)); return; }
   if (st.mode === "pregame") { toast("Pregame works before the game", { small: "To check photos or clips you shot, use the Evaluate tab" }); return; }
@@ -2033,6 +2039,7 @@ function init() {
   $("#view-grid").onclick = () => { st.view = "grid"; render(); };
   $("#keep-all").onclick = () => { const ids = doneSlots().filter((s) => !s.kept).map((s) => s.id); toggleKeep(ids); };
   $("#keep-none").onclick = () => toggleKeep(keptSlots().map((s) => s.id));
+  $("#export-picks").onclick = () => openExport(keptSlots().map((s) => s.id));
   const looksOnly = (list) => list.filter((s) => !(isEdit(s) && s.edited));
   menu($("#strip-more"), $("#strip-menu"));
   $("#drop-unpicked").onclick = () => { closeMenus(); deleteLooks(looksOnly(doneSlots().filter((s) => !s.kept)).map((s) => s.id)); };

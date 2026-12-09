@@ -2243,3 +2243,18 @@ details[open] > summary .pg-chev { transform: rotate(180deg); }
 .edit-head .adj-title .e-says button { display: inline; }
 .edit-head .adj-title .e-says, .edit-head .adj-title .e-stale, .edit-head .adj-title .e-under { display: block; }
 .edit-head { align-items: flex-start; }
+
+/* dragging a style: where it can go (the looks at the bottom, the photo) */
+body.style-drag #strip-wrap[hidden] { display: grid; min-height: 150px; }
+body.style-drag #strip-wrap { position: relative; outline: 2px dashed var(--accent); outline-offset: -6px; }
+body.style-drag #strip-wrap::after { content: attr(data-drop); position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 8px 14px; border-radius: 8px; background: rgba(0,0,0,.75); color: #fff; font-size: 14px; font-weight: 600; pointer-events: none; z-index: 5; white-space: nowrap; }
+#strip-wrap.drop-on { outline-style: solid; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+#frame.drop-on { outline: 3px solid var(--accent); outline-offset: 4px; }
+#look-grid .look[draggable="true"] { cursor: grab; }
+#look-grid .look[draggable="true"]:active { cursor: grabbing; }
+.chip-btn.primary-chip { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; display: inline-flex; gap: 6px; align-items: center; }
+.chip-btn.primary-chip svg { width: 14px; height: 14px; }
+/* the tile's top line leaves room for the pick tick */
+.tile .from { padding-right: 28px; }
+.tile:not(.kept) .from { padding-right: 6px; }

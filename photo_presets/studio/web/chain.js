@@ -120,3 +120,43 @@ function stepsLine() {
   return `<div class="steps-line" id="steps-line" aria-label="The steps">
     ${step(1, "Edit <small>(optional)</small>")}<i>→</i>${step(2, "Add looks")}<i>→</i>${step(3, "Export <small>any time</small>")}</div>`;
 }
+
+/* Drag a style from Styles onto the looks at the bottom (or onto the photo): it's made for this photo, from what
+   "Make looks from" says (Your edit or As shot), in the framing chosen. One at a time, as many as you like. */
+const STYLE_TYPE = "application/x-vs-style";
+function styleDragStart(e, name) {
+  e.dataTransfer.setData(STYLE_TYPE, name);
+  e.dataTransfer.setData("text/plain", name);
+  e.dataTransfer.effectAllowed = "copy";
+  tryOff?.();
+  const from = editOf(st.activePhoto) && st.fromEdits ? YOUR_EDIT : "As shot";
+  document.body.classList.add("style-drag");
+  const wrap = $("#strip-wrap");
+  if (wrap) wrap.dataset.drop = `Drop to make ${name === "Original" ? YOUR_EDIT : name} (from ${from})`;
+}
+function styleDragEnd() {
+  document.body.classList.remove("style-drag");
+  $$(".drop-on").forEach((x) => x.classList.remove("drop-on"));
+}
+function styleDropZone(e) {
+  const t = e.target.closest?.("#strip-wrap, #frame, #viewer");
+  return t ? (t.id === "viewer" ? $("#frame") || t : t) : null;
+}
+document.addEventListener("dragover", (e) => {
+  if (![...(e.dataTransfer?.types || [])].includes(STYLE_TYPE)) return;
+  const z = styleDropZone(e);
+  $$(".drop-on").forEach((x) => { if (x !== z) x.classList.remove("drop-on"); });
+  if (z) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; z.classList.add("drop-on"); }
+  else e.dataTransfer.dropEffect = "none";
+});
+async function styleDrop(e) {
+  const name = e.dataTransfer.getData(STYLE_TYPE);
+  const z = styleDropZone(e);
+  styleDragEnd();
+  if (!name || !z || !st.activePhoto) return;
+  if (name === "Original") { editPhoto(st.activePhoto); return; }
+  const keep = st.scope;
+  st.scope = "one";   // (dropped: this photo, the one you see)
+  try { await make({ looks: [name] }); } finally { st.scope = keep; }
+  toast(`Making ${name}`, { small: `From ${editOf(st.activePhoto) && st.fromEdits ? YOUR_EDIT : "As shot"} · it's in the strip below` });
+}
