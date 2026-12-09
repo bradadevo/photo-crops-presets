@@ -133,6 +133,9 @@ changes light or color reuses the original's players.
 - Until your first export, a line over the photo shows the steps: **① Edit (optional) → ② Add looks → ③ Export
   any time**, the one you're on lit.
 
+**Drag a style** from Styles onto the looks at the bottom (or onto the photo), one at a time: it's made for
+this photo, from what **Make looks from** says. The strip has **Pick all**, **Unpick all** and **Export N picks**.
+
 **2. Pick looks** (the **Styles** tab): the styles are a compact list that scales to hundreds:
 **Favorites** (the star on a row) and **Recently used** on top, then each
 group (Bold, Editorial, Studio, Watercolor, Anime, Oil painting, Comic book,
