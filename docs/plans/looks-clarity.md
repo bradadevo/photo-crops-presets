@@ -1,4 +1,4 @@
-# Looks: 3x clearer (review 2026-12-08, not built yet)
+# Looks: 3x clearer (review and build, 2026-12-08)
 
 The user, an engineer, after using Looks: "I wasn't fully certain, when I edited something, what I could click, or
 how to keep my edits from getting erased. I wasn't sure how the original becomes edited and exported while keeping
@@ -83,7 +83,21 @@ Three stages, named the same everywhere, shown as a chain:
 **① Edit (optional) → ② Add looks → ③ Export: any time.** The step you're on is lit. It hides after the first
 export (with "Show the steps" under ⓘ).
 
-## Order (proposed)
+## Built (2026-12-08), all of A to G
+The user said "yes to all of it", including the Styles rename. Where each part lives:
+- `web/chain.js`: the names (`nameOf`: "Your edit"), the Edit panel's head (Editing · Saved ✓ · made from ·
+  Change Your edit · Update · What's under this look), Update, Start over, the As shot tile, the steps line.
+- `server.py`: each picture says `edited` (Your edit) or `from_edit` / `stale` (a look). Stale means the look's
+  saved copy of Your edit isn't the one Your edit makes now (`Engine.bake_path`, named by the edit).
+  `POST /api/slots/{id}/update` makes a look again on Your edit as it is now, keeping its own sliders and edits.
+  The photo's `path` is there for Show the file.
+- `app.js`: the strip (As shot first, "from …" on each tile, Update, the ⋯ menu), Remove all and Delete keep
+  Your edit, Make looks from (top of Styles, per photo), Export names, one note at a time (notes about work
+  close when it's done).
+- Tests: `tests/test_studio.py::test_looks_made_from_your_edit_say_so_go_out_of_date_and_update`, and
+  `tests/ui/looks_chain_click.py` (WebKit and Chrome, 27 checks); the window-size layout check passes at all 7 sizes.
+
+## Order (as proposed)
 1. C (nothing lost by surprise) and B (what you're editing, Saved): the trust problems.
 2. A (the chain in the strip) and E (export says what).
 3. D, the out-of-date badge with Update, F, G.

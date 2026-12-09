@@ -114,7 +114,26 @@ background wait for that photo's cut-out and say so (**Finding the players in
 this photo…**); every other look is ready at once. An edited copy that only
 changes light or color reuses the original's players.
 
-**2. Pick looks**: the looks are a compact list that scales to hundreds:
+**The chain: As shot → Your edit → looks** (docs/plans/looks-clarity.md). Said the same way everywhere:
+- **As shot** is your photo file. It is never changed. It's the first tile in the strip (with a lock), and
+  **Show the file** finds it in Finder.
+- **Your edit** is your changes to the photo (light, color, crop, removals). Its tile says **edited**. It saves
+  by itself (**Saved ✓** at the top of the Edit panel), **⌘Z** undoes, and **Start over** puts it back to the
+  photo as shot (with Undo). Removing looks never removes it: **Remove all looks** (in the strip's **⋯** menu)
+  says "Your edit stays", and Delete on it does nothing.
+- **Looks** are made from Your edit or from As shot: **Make looks from** at the top of **Styles** (remembered
+  for each photo). Each look's tile and bar say which. Change Your edit after making a look from it, and the
+  look shows **Update**: it's made again on Your edit as it is now, keeping its own sliders and edits
+  (**Update N looks** above the strip does them all).
+- The top of the **Edit** panel says what you're changing: "Editing **Stadium Night** of lincoln.jpg · made from
+  Your edit · Change Your edit". A look's sliders change that look only; **What's under this look** lists
+  Your edit's changes.
+- **Export** says what it saves ("Export Stadium Night", "Export Your edit", "Export 3 picks"), shows each
+  picture with its name, and says the photo file stays as shot. Any picture can be exported at any time.
+- Until your first export, a line over the photo shows the steps: **① Edit (optional) → ② Add looks → ③ Export
+  any time**, the one you're on lit.
+
+**2. Pick looks** (the **Styles** tab): the styles are a compact list that scales to hundreds:
 **Favorites** (the star on a row) and **Recently used** on top, then each
 group (Bold, Editorial, Studio, Watercolor, Anime, Oil painting, Comic book,
 Pencil and ink, Mine). Each row has a small picture of **your own photo in

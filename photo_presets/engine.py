@@ -557,14 +557,20 @@ class Engine:
             return r.after
         return pipeline.to_image(self.finalize(r, self.base_after(r), texts=texts, removals=False))
 
+    @staticmethod
+    def bake_path(r: "Result", folder: Path) -> Path:
+        """Where bake() keeps this result: named by its edits, so a different edit is a different file."""
+        e = {k: v for k, v in (r.edits or {}).items() if k not in ("texts", "logos", "poster")}
+        key = hashlib.sha1(json.dumps([str(r.source), r.crop, r.recipe, e, r.seed], sort_keys=True,
+                                      default=str).encode()).hexdigest()[:12]
+        return folder / key / f"{r.source.stem}.tif"  # (named as the photo, so exports are too)
+
     def bake(self, r: "Result", folder: Path) -> Path:
         """The result made into a photo of its own, to make more looks from: full size, 16-bit,
         with its light, color, crop and removals in (its text, logos and poster are left off,
         they belong on the finished picture). Made once for the same edits."""
         e = {k: v for k, v in (r.edits or {}).items() if k not in ("texts", "logos", "poster")}
-        key = hashlib.sha1(json.dumps([str(r.source), r.crop, r.recipe, e, r.seed], sort_keys=True,
-                                      default=str).encode()).hexdigest()[:12]
-        dest = folder / key / f"{r.source.stem}.tif"  # (named as the photo, so exports are too)
+        dest = self.bake_path(r, folder)
         moved = r.crop != "none" or r.frame is not None or any(e.get(k) for k in ("angle", "crop", "removals", "background")) \
             or bool(r.recipe.get("frame")) or bool(r.recipe.get("steps"))
         if not moved and not self.removals.get(str(r.source)):  # (light and color only: the same players, where they were)

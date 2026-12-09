@@ -585,3 +585,38 @@ def test_only_a_photo_with_a_player_becomes_a_looks_example(tmp_path, monkeypatc
     assert server.example_photo(tmp_path / "player.jpg", player)
     assert not server.example_photo(tmp_path / "heron.jpg", bird)
     assert not server.example_photo(tmp_path / "far.jpg", speck)
+
+
+def test_looks_made_from_your_edit_say_so_go_out_of_date_and_update(client, monkeypatch, tmp_path):
+    """docs/plans/looks-clarity.md: As shot → Your edit → looks. A look made from Your edit says so; change Your edit
+    and it says it's out of date; Update makes it again on Your edit as it is now, keeping the look's own sliders."""
+    monkeypatch.setattr(server, "EDITED", tmp_path / "edited")
+    pid = client.post("/api/photos/upload", files=[("files", ("game.jpg", _jpeg((60, 120, 60)), "image/jpeg"))]).json()["added"][0]
+    def slot(sid):
+        for _ in range(600):
+            s = next(x for x in client.get("/api/state").json()["slots"] if x["id"] == sid)
+            if s["state"] in ("done", "failed"):
+                return s
+            time.sleep(0.1)
+        raise AssertionError("not made")
+    mine = slot(client.post(f"/api/photos/{pid}/original").json()["slot"])
+    assert mine["edited"] is False                                       # (nothing changed yet)
+    assert client.get("/api/state").json()["photos"][0]["path"].endswith("game.jpg")   # (Show the file)
+    mine = client.post(f"/api/slots/{mine['id']}/edit", json={"adjust": {"exposure": -0.6}}).json()
+    assert mine["edited"] is True
+    name = next(n for n, r in presets.load_all().items() if not server.pipeline.needs_cutout(r) and not server.timing.uses_ai(r))
+    made = client.post("/api/run", json={"photos": [pid], "looks": [name], "from_edits": True}).json()["slots"]
+    look = slot(made[0])
+    assert look["from_edit"] is True and look["stale"] is False
+    as_shot = slot(client.post("/api/run", json={"photos": [pid], "looks": [name], "from_edits": False}).json()["slots"][0])
+    assert as_shot["from_edit"] is False and "stale" not in as_shot
+    look = client.post(f"/api/slots/{look['id']}/edit", json={"adjust": {"exposure": 0.4}}).json()   # (the look's own slider)
+    client.post(f"/api/slots/{mine['id']}/edit", json={"adjust": {"exposure": -1.0}})
+    look = slot(look["id"])
+    assert look["stale"] is True                                         # (Your edit changed after it was made)
+    new = client.post(f"/api/slots/{look['id']}/update").json()
+    assert new["stale"] is False and new["from_edit"] is True and new["ver"] > look["ver"]
+    assert abs(new["adjust"]["exposure"] - 0.4) < 1e-6                  # (its own slider kept)
+    client.post(f"/api/slots/{mine['id']}/edit", json={"adjust": {}, "edits": {}})   # (Start over)
+    assert slot(look["id"])["stale"] is True                             # (no edit any more: Update makes it from As shot)
+    assert client.post(f"/api/slots/{as_shot['id']}/update").status_code == 400

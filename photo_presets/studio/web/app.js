@@ -7,6 +7,8 @@ const ICONS = {
   refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/>',
   list: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
   chev: '<path d="m6 9 6 6 6-6"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
   export: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -182,7 +184,7 @@ const st = {
   photos: [], slots: [], tasks: [], looks: [], groups: [], sizes: [], prefs: {}, credit: {}, busy: false, left: 0,
   modelsLoaded: false,
   activePhoto: null, current: null, mode: "edit", view: "single", tab: "looks",
-  picked: new Set(), filter: store.get("filter", "All"), query: "", fromEdits: store.get("fromEdits", true),
+  picked: new Set(), filter: store.get("filter", "All"), query: "", fromEditsBy: store.get("fromEditsBy", {}),
   scope: "one", crop: "none", compare: false, split: 50, fixing: false, fixAdd: true, fixVer: 0, fixR: store.get("fixR", 0.02),
   reelSource: "kept", reelTask: null, reelOrder: [], reelOut: new Set(),
   zoom: { on: false, x: 50, y: 50, k: 2.5 }, survey: [],
@@ -190,6 +192,11 @@ const st = {
   show: "all", kit: [], logoSel: null, openGroups: {},
   player: null, finding: false, railShow: "all", chosen: new Set(),
 };
+/* "Make looks from: Your edit / As shot", remembered for each photo (Your edit unless you choose otherwise) */
+Object.defineProperty(st, "fromEdits", {
+  get() { return st.fromEditsBy[st.activePhoto] ?? true; },
+  set(v) { if (st.activePhoto != null) { st.fromEditsBy[st.activePhoto] = !!v; store.set("fromEditsBy", st.fromEditsBy); } },
+});
 const slotById = (id) => st.slots.find((s) => s.id === id);
 const doneSlots = () => st.slots.filter((s) => s.state === "done");
 const keptSlots = () => st.slots.filter((s) => s.state === "done" && s.kept);
@@ -199,7 +206,7 @@ const visibleSlots = () => st.show === "all" ? st.slots
 const lookByName = (n) => st.looks.find((l) => l.name === n);
 /* "Original": the photo as shot, no style, to edit by hand. Picked and made like any look. */
 const ORIGINAL_LOOK = { name: "Original", own: true, group: "Start here", secs: 3, cutout: true,
-  about: "Your photo as shot, no style added. Edit it by hand: light, color, crop, remove, text." };
+  about: "Edit the photo by hand: light, color, crop, remove, text. Your file is never changed." };
 const slotImg = (s, kind = "after") => `/img/slot/${s.id}/${s.ver}/${kind}.jpg`;
 
 // Loading --------------------------------------------------------------------------------
@@ -213,6 +220,7 @@ async function refresh() {
   st.phase = data.phase;
   // the look previews start from your edit: when it changes, they are made again
   stalePreviews();
+  st.waiting = (st.waiting || []).filter((w) => { if (w.done()) { w.t.close(); return false; } return true; });
   // time left, smoothed: the finish time moves gently toward each new estimate, and counts down by itself
   if (st.busy && data.left > 0) {
     const target = Date.now() + data.left * 1000;
@@ -362,7 +370,7 @@ function renderTop() {
     !doneSlots().length ? "Make a look first (pick looks on the right, then Make), then export it here."
       : cur && cur.state !== "done" ? "This look is still being made. Export it when it's done, or open a finished one."
         : "Open a look (click it in the strip below), or pick some with Space, to export them.");
-  btn.querySelector("span").textContent = kept ? `Export ${plural(kept, "pick")}` : "Export";
+  btn.querySelector("span").textContent = kept ? `Export ${plural(kept, "pick")}` : cur && cur.state === "done" ? `Export ${nameOf(cur)}` : "Export";
   btn.title = kept ? "Export the pictures you picked (E)" : "Export this picture (E)";
 }
 
@@ -398,7 +406,8 @@ function renderRail() {
     b.classList.toggle("on", p.id === st.activePhoto);
     b.classList.toggle("chosen", st.chosen.has(p.id));
     const n = b.querySelector(".n");
-    n.hidden = !counts[p.id]; n.textContent = counts[p.id] ? plural(counts[p.id], "look") : "";
+    const nl = st.slots.filter((s) => s.photo === p.id && !isEdit(s)).length, ed = !!editOf(p.id);
+    n.hidden = !nl && !ed; n.textContent = [ed ? "edited" : "", nl ? plural(nl, "look") : ""].filter(Boolean).join(" · ");
     const h = hits.get(p.id);
     b.querySelector(".badge-best").hidden = !(h && h.best && h.status === "sure");
   });
@@ -433,11 +442,12 @@ function tileCreate(sheet) {
   return (s) => {
     const b = document.createElement("button");
     b.className = "tile"; b.setAttribute("role", "option");
-    b.innerHTML = `<img alt="" draggable="false" hidden><div class="ring" hidden><span></span></div><span class="name"></span><span class="star">${icon("pick")}</span><span class="stars"></span>`
+    b.innerHTML = `<img alt="" draggable="false" hidden><div class="ring" hidden><span></span></div><span class="name"></span><span class="from"></span><span class="upd" data-act="update" title="Your edit changed after this look was made: make it again on Your edit as it is now (its own sliders and edits are kept)" hidden>Update</span><span class="star">${icon("pick")}</span><span class="stars"></span>`
       + (sheet ? `<span class="acts"><span class="k" data-act="keep" title="Pick (Space)">${icon("pickO")}</span><span data-act="export" title="Export this one">${icon("export")}</span><span data-act="delete" title="Remove this look">${icon("trash")}</span></span>` : "");
     b.onclick = (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act;
       if (act === "keep") { toggleKeep([s.id]); return; }
+      if (act === "update") { updateLooks([s.id]); return; }
       if (act === "export") { openExport([s.id]); return; }
       if (act === "delete") { deleteLooks([s.id]); return; }
       if (e.shiftKey && slotById(s.id)?.state === "done") { rangeSurvey(s.id); return; }  // Shift: everything between
@@ -457,10 +467,14 @@ function tileUpdate(node, s0) {
   node.classList.toggle("kept", !!s.kept);
   node.classList.toggle("pending", !done);
   node.classList.toggle("failed", s.state === "failed");
-  node.title = `${s.title}${s.state === "failed" ? " — failed: " + s.error : ""}`;
+  node.title = `${nameOf(s)}${s.state === "failed" ? " — failed: " + s.error : ""}`;
   const img = node.querySelector("img");
   const ring = node.querySelector(".ring");
-  node.querySelector(".name").textContent = s.look;
+  node.querySelector(".name").textContent = nameOf(s);
+  node.classList.toggle("is-edit", isEdit(s));
+  node.querySelector(".from").textContent = isEdit(s) ? (s.edited ? "edited" : "no changes yet") : s.state === "done" ? (s.from_edit ? `from ${YOUR_EDIT}` : "from As shot") : "";
+  node.querySelector(".upd").hidden = !s.stale;
+  node.classList.toggle("stale", !!s.stale);
   node.querySelector(".stars").textContent = s.rating ? "★".repeat(s.rating) : "";
   if (done) {
     const src = slotImg(s, "thumb");
@@ -479,7 +493,8 @@ function renderStrip() {
   wrap.hidden = !st.slots.length || st.mode !== "edit";
   if (wrap.hidden) return;
   const done = doneSlots().length, kept = keptSlots().length, waiting = st.slots.length - done;
-  $("#strip-count").innerHTML = `<b>${plural(done, "look")}</b>${waiting ? ` · ${waiting} on the way` : ""}${kept ? ` · <span style="color:var(--gold)">${plural(kept, "pick")}</span>` : ""}`;
+  const nLooks = doneSlots().filter((s) => !isEdit(s)).length, nEdits = doneSlots().filter(isEdit).length;
+  $("#strip-count").innerHTML = `${nEdits ? `<b>${nEdits > 1 ? plural(nEdits, "edit") : YOUR_EDIT}</b> · ` : ""}<b>${plural(nLooks, "look")}</b>${waiting ? ` · ${waiting} on the way` : ""}${kept ? ` · <span style="color:var(--gold)">${plural(kept, "pick")}</span>` : ""}`;
   const show = $("#show");
   show.innerHTML = [["all", "All"], ["picks", `Picks (${kept})`], ...[1, 2, 3, 4, 5].map((n) => [String(n), "★".repeat(n) + (n < 5 ? " and up" : "")])]
     .map(([v, l]) => `<option value="${v}" ${st.show === v ? "selected" : ""}>${l}</option>`).join("");
@@ -493,13 +508,18 @@ function renderStrip() {
   $("#view-single").classList.toggle("on", st.view === "single");
   $("#view-grid").classList.toggle("on", st.view === "grid");
   reconcile($("#strip"), visibleSlots(), (s) => s.id, tileCreate(false), tileUpdate);
+  paintAsShot();
+  const stale = staleSlots();
+  const ub = $("#update-all");
+  ub.hidden = stale.length < 2;
+  ub.textContent = `Update ${stale.length} looks`;
 }
 
 function select(id, keepGrid) {
   const was = st.activePhoto, s0 = slotById(id);
   if (s0 && was != null && s0.photo !== was) {  // another photo's look: say so (the photo list follows)
     const ph = st.photos.find((p) => p.id === s0.photo);
-    if (ph) toast(`Now showing ${ph.name}`, { small: `"${s0.look}" is a look of that photo · click a photo on the left to go back` });
+    if (ph) toast(`Now showing ${ph.name}`, { small: `"${nameOf(s0)}" is from that photo · click a photo on the left to go back` });
   }
   st.current = id; st.fixing = false; st.zoom.on = false; st.nrCheck = false; st.tool = null; st.cropDraft = null; st.areaSel = null; st.textSel = null;
   const s = slotById(id);
@@ -551,6 +571,7 @@ function renderViewer() {
         ${st.zoom.on ? `<span class="tag zoom-tag">${icon("zoom")}<span> Zoomed · double-click or Z to fit</span></span>` : ""}
       </div>
       ${st.fixing ? fixBar() : ""}
+      ${!st.fixing && !st.zoom.on && stepsLine() ? `<div class="hint-line">${stepsLine()}</div>` : ""}
       <div class="caption">${toolbar(cur)}</div>`;
     v.classList.toggle("has-cutbar", !!st.fixing);  // (room under the picture for the cut-out tools: never over the hair or feet)
     if (st.fixing) fitFrame(cur.base_width, cur.base_height); else fitFrame(cur.width, cur.height);
@@ -563,7 +584,7 @@ function renderViewer() {
     v.innerHTML = `<div class="frame" id="frame"><div class="layer"><img class="after" src="/img/photo/${cur.photo}/view.jpg" alt="" draggable="false"></div>
         <div class="wait">${cur.state === "failed" ? `<b>${icon("x")}</b><span>This look could not be made</span><small>${esc(cur.error)}</small>`
         : `<div class="ring${cur.state === "wait" ? " wait" : ""}" style="--p:${cur.pct};width:64px;height:64px;font-size:14px"><span>${cur.state === "now" ? cur.pct + "%" : ""}</span></div>
-           <span>${cur.look === "Original" ? (cur.state === "now" ? "Getting the photo ready to edit" : "Waiting to get the photo ready to edit")
+           <span>${isEdit(cur) ? (cur.state === "now" ? "Getting the photo ready to edit" : "Waiting to get the photo ready to edit")
              : `${cur.state === "now" ? "Making" : "Waiting to make"} <b style="font-size:inherit">${esc(cur.look)}</b>`}</span><small class="note">${esc(cur.note || "")}</small>`}</div>
       </div><div class="caption">${toolbar(cur)}</div>`;
     fitPhotoFrame();
@@ -573,12 +594,14 @@ function renderViewer() {
     const any = st.looks.length && pickedLooks().length;
     v.innerHTML = `<div class="frame" id="frame"><div class="layer"><img class="after" src="/img/photo/${p.id}/view.jpg" alt="${esc(p.name)}" draggable="false"></div></div>
       <button class="edit-cue" id="edit-cue" title="Edit this photo by hand (A)">${icon("sun")} Click to edit this photo</button>
-      <div class="caption"><div class="toolbar"><span class="title"><b>${esc(p.name)}</b><span>as shot</span></span>
+      <div class="caption"><div class="toolbar"><span class="lock-tag" title="Your photo file. It is never changed.">${icon("lock")}</span><span class="title"><b>As shot</b><span>${esc(p.name)} · never changed</span></span>
+      <button id="reveal-file" title="Show ${esc(p.name)} in Finder">${icon("folder")}<span class="lbl"> Show the file</span></button><span class="sep"></span>
       <span class="sep"></span><button id="edit-photo" class="go" title="Edit the photo itself: light, color, crop, remove distractions, text (A)">${icon("sun")}<span class="lbl"> Edit this photo</span></button>
       <button id="to-looks" title="Ready-made styles: pick them on the right, then Make">${icon("layers")}<span class="lbl"> Add looks</span></button>
       ${doneSlots().length ? `<button id="back-to-looks" title="All the looks made so far (G)">${icon("grid")} Looks made</button>` : ""}</div></div>
-      ${st.slots.length ? "" : `<div class="hint-line">${any ? `Press <b>Make</b> for your picked looks, or click the photo to edit it by hand`
-        : `Two ways to start: <b>edit this photo</b> by hand, or <b>pick looks</b> on the right. <span class="faint">ⓘ beside Photos shows the steps.</span>`}</div>`}`;
+      ${stepsLine() ? `<div class="hint-line">${stepsLine()}</div>` : st.slots.length ? "" : `<div class="hint-line">${any ? `Press <b>Make</b> for your picked looks, or click the photo to edit it by hand`
+        : `Two ways to start: <b>edit this photo</b> by hand, or <b>pick looks</b> on the right.`}</div>`}`;
+    $("#reveal-file")?.addEventListener("click", () => api("/api/reveal", { path: p.path }));
     fitPhotoFrame();
     $("#back-to-looks")?.addEventListener("click", () => { st.view = "grid"; render(); });
     $("#edit-photo").onclick = () => editPhoto(p.id);
@@ -607,7 +630,7 @@ function toolbar(cur) {
     <span class="of">${i < 0 ? "–" : i + 1} / ${list.length}</span>
     <button data-nav="1" title="Next (→)" ${off(i >= list.length - 1, "This is the last look.")}>${icon("right")}</button>
     <span class="sep"></span>
-    <span class="title"><b>${esc(cur.look)}</b><span>${esc(photo?.name || "")}</span></span>
+    <span class="title"><b>${esc(nameOf(cur))}</b><span>${esc(photo?.name || "")}${!isEdit(cur) && done ? ` · from ${cur.from_edit ? YOUR_EDIT : "As shot"}` : ""}</span></span>
     <span class="sep"></span>
     ${done ? `<button data-act="compare" class="${st.compare ? "on" : ""}" title="Compare with the original (C, or hold B)">${icon("compare")}</button>
     <button data-act="edit" title="Edit: light, crop, remove, text (A)">${icon("sun")}<span class="lbl"> Edit</span></button>
@@ -617,7 +640,8 @@ function toolbar(cur) {
     <span class="sep"></span>
     <button data-act="share" title="AirDrop, Messages, Mail, Photos, Copy">${icon("share")}</button>
     <button data-act="export" title="Export this picture">${icon("export")}</button>
-    <button data-act="delete" title="Remove this look (Delete): undo is one click">${icon("trash")}</button>`
+    ${isEdit(cur) ? `<button data-act="start-over" title="Start over: ${YOUR_EDIT} back to the photo as shot (Undo puts it back)" ${off(!cur.edited, "Nothing to start over: there are no changes yet.")}>${icon("undo")}<span class="lbl"> Start over</span></button>`
+      : `<button data-act="delete" title="Remove this look (Delete): undo is one click">${icon("trash")}</button>`}`
     : `<button data-act="remove" title="Remove">${icon("trash")} Remove</button>`}
   </div>`;
 }
@@ -716,6 +740,7 @@ function bindViewer(cur) {
     if (a === "edit") { st.tab = "edit"; renderTabs(); }
     if (a === "share") shareMenu(cur, b);
     if (a === "remove" || a === "delete") deleteLooks([cur.id]);
+    if (a === "start-over") startOver(cur);
     if (a === "copy") copyPicture(cur);
   });
   const f = $("#frame");
@@ -819,6 +844,12 @@ function shareMenu(cur, anchor) {
 
 /* Takes looks out, with an Undo right there (and the next look opens). */
 async function deleteLooks(ids) {
+  const kept = ids.filter((id) => { const s = slotById(id); return isEdit(s) && s.edited; });
+  ids = ids.filter((id) => !kept.includes(id));
+  if (kept.length && !ids.length) {
+    toast(`${YOUR_EDIT} isn't removed with the looks`, { small: "To undo your changes, use Start over (Undo works there too)" });
+    return;
+  }
   if (!ids.length) return;
   const list = visibleSlots(), at = list.findIndex((s) => s.id === st.current);
   const r = await api("/api/slots/remove", { ids });
@@ -960,8 +991,14 @@ function openExport(ids) {
   if (!st.kit?.some((k) => k.id === sel.logo.id)) sel.logo.id = st.kit?.[0]?.id;
   const c = st.credit || {};
   const n = ids.length;
-  const thumbs = ids.slice(0, 5).map((id) => `<img src="${slotImg(slotById(id), "thumb")}" alt="">`).join("");
-  const m = modal(`<header><h2>Export ${plural(n, "picture")}</h2><div class="thumbs">${thumbs}</div></header>
+  const named = ids.map(slotById);
+  const what = n === 1 ? nameOf(named[0]) : plural(n, "picture");
+  const files = [...new Set(named.map((s) => st.photos.find((p) => p.id === s.photo)?.name).filter(Boolean))];
+  const thumbs = named.slice(0, 6).map((s) => `<figure><img src="${slotImg(s, "thumb")}" alt=""><figcaption>${esc(nameOf(s))}</figcaption></figure>`).join("")
+    + (n > 6 ? `<figure class="more-n"><span>+${n - 6}</span></figure>` : "");
+  const m = modal(`<header><h2>Export ${esc(what)}</h2></header>
+    <div class="x-pics">${thumbs}</div>
+    <p class="x-safe">${icon("lock")} ${files.length === 1 ? `${esc(files[0])} itself is never changed: it stays as shot.` : "Your photo files are never changed: they stay as shot."} This saves new files.</p>
     <div class="body">
       <div class="fld"><label>Save to</label><div class="path"><code id="x-folder"></code><button class="btn" id="x-change">Change…</button></div></div>
       <div class="fld"><label>As</label><div class="seg full" id="x-how"><button data-v="files" title="In a new folder of their own">${icon("image")} Separate files</button><button data-v="zip">${icon("layers")} One zip file</button></div></div>
@@ -987,7 +1024,7 @@ function openExport(ids) {
           <div class="slider"><label>Strength</label><output id="x-op-v"></output><input type="range" id="x-op" min="0.1" max="1" step="0.05" value="${sel.mark.opacity}"></div>
         </div></div></details>
     </div>
-    <footer><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="x-go">${icon("export")} Export ${plural(n, "picture")}</button></footer>`);
+    <footer><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="x-go">${icon("export")} Export ${esc(what)}</button></footer>`);
   const KIND_NOTE = { jpeg: "Full size, sRGB. For the web, Instagram and clients.", tiff: "16 bits from RAW photos, for big prints and editing. About 6 times bigger.", both: "A JPEG and a 16-bit TIFF of each." };
   const paint = () => {
     $("#x-folder", m).textContent = (sel.folder || "").replace(/^\/Users\/[^/]+/, "~");
@@ -1028,6 +1065,7 @@ function openExport(ids) {
     st.prefs.recipes = body.recipes;
     closeModal();
     await api("/api/export", body);
+    store.set("stepsDone", true);   // (the 3 steps: learned)
     refresh();
   };
   paint();
@@ -1048,6 +1086,7 @@ function modal(html) {
 const closeModal = () => { $("#modal-root").innerHTML = ""; };
 const modalOpen = () => !!$("#modal-root").firstChild;
 
+function closeTips() { $$("#toasts > div:not([data-sticky])").forEach((x) => x.remove()); }
 function toast(text, { bad = false, sticky = false, spin = false, action = null, small = "" } = {}) {
   const t = document.createElement("div");
   t.className = "toast" + (bad ? " bad" : "");
@@ -1065,14 +1104,14 @@ function toast(text, { bad = false, sticky = false, spin = false, action = null,
   if (!sticky) {
     [...box.children].filter((x) => x.dataset.say === text && !x.dataset.sticky).forEach((x) => x.remove());
     const brief = [...box.children].filter((x) => !x.dataset.sticky);
-    brief.slice(0, Math.max(0, brief.length - 2)).forEach((x) => x.remove());
+    brief.forEach((x) => x.remove());   // (one short note at a time: the newest)
   } else t.dataset.sticky = "1";
   box.appendChild(t);
   if (!sticky) removeLater(t);
   return {
     el: t,
     update(msg, sub, frac) { paint(msg, sub, true, null); t.querySelector(".bar").style.width = `${(frac * 100).toFixed(0)}%`; },
-    done(msg, sub = "", act = null, ms = INFO_MS) { paint(msg, sub, false, act); removeLater(t, ms); },
+    done(msg, sub = "", act = null, ms = INFO_MS) { delete t.dataset.sticky; closeTips(); box.appendChild(t); paint(msg, sub, false, act); removeLater(t, ms); },
     fail(msg) { t.classList.add("bad"); paint(msg, "", false, null); removeLater(t); },
     close() { t.remove(); },
   };
@@ -1371,7 +1410,7 @@ function recentLooks() {  // the looks made most recently, newest first
 function lookRow(l) {
   if (l.own) {
     return `<button class="look row own" data-name="${esc(l.name)}"><span class="chip">${st.activePhoto ? `<img src="/img/photo/${st.activePhoto}/thumb.jpg" alt="" draggable="false">` : ""}</span>
-      <span class="txt"><b>Original</b><small>${esc(l.about)}</small></span><span class="meta"></span><span class="check"></span></button>`;
+      <span class="txt"><b>${YOUR_EDIT}</b><small>${esc(l.about)}</small></span><span class="meta"></span><span class="check"></span></button>`;
   }
   const made = !l.ai && !l.design && ahead.key === aheadKey() && ahead.ready.has(l.name);
   const src = made ? aheadChip(l.name) : `/img/example/${enc(l.name)}.jpg?v=${pageStamp}`;
@@ -1419,7 +1458,7 @@ function lookCard(l) {
     return `<button class="look own" data-name="${esc(l.name)}">
     <div class="pic">${pid ? `<img src="/img/photo/${pid}/view.jpg" alt="" draggable="false">` : `<span class="ph-art" style="background:${gradientFor(l.name)}"></span>`}<span class="check"></span>
       <span class="badge"><span>${icon("sun")} No style · edit by hand</span></span></div>
-    <div class="label"><b>Original</b><small>${esc(l.about)}</small></div></button>`;
+    <div class="label"><b>${YOUR_EDIT}</b><small>${esc(l.about)}</small></div></button>`;
   }
   // its latest picture (made whenever the look is used), until your photo's own is ready
   const art = `<span class="ph-art" style="background:${gradientFor(l.name)}"></span>
@@ -1527,11 +1566,8 @@ function renderMake() {
       <button data-v="all" class="${st.scope === "all" ? "on" : ""}" title="Make the looks on every photo">All ${st.photos.length}</button></div></div>` : ""}
     <div class="row"><span>Framing</span><div class="seg full" id="m-crop">${CROPS.map(([v, label]) => `<button data-v="${v}" class="${st.crop === v ? "on" : ""}">${label}</button>`).join("")}</div></div>
     <p class="crop-hint" id="m-crop-hint">${esc(cropHint(st.crop))}</p>
-    ${edited ? `<div class="row"><span>From</span><div class="seg full" id="m-from">
-      <button data-v="1" class="${st.fromEdits ? "on" : ""}" title="The looks go on top of your edits (light, color, crop, removals): darken the player, then add Stadium Lights for a night shot">My edit</button>
-      <button data-v="0" class="${st.fromEdits ? "" : "on"}" title="The looks start from the photo as shot, your edits left out">Original photo</button></div></div>
-      <p class="crop-hint">${st.fromEdits ? (photos > 1 ? "Photos you edited keep your edits under the look." : "The look goes on top of your edits.") : "Your edits are left out of these looks."}</p>` : ""}
-    <div class="summary">${looks.length ? `<span>${onlyOriginal ? `<b>Original</b> picked${madeN ? " · ready to edit" : ""}` : `<b>${plural(looks.length, "look")}</b> picked${madeN ? ` · ${madeN} already made` : ""}`} · <button id="m-clear">Clear</button></span><span>${n > 0 && !again ? say(estimate(send, photos)) : ""}</span>`
+
+    <div class="summary">${looks.length ? `<span>${onlyOriginal ? `<b>${YOUR_EDIT}</b> picked${madeN ? " · ready to edit" : ""}` : `<b>${plural(looks.length, "look")}</b> picked${madeN ? ` · ${madeN} already made` : ""}`} · <button id="m-clear">Clear</button></span><span>${n > 0 && !again ? say(estimate(send, photos)) : ""}</span>`
       : `<span>Tap looks to pick them</span>`}</div>
     <div class="inline"><button class="btn ${again && !onlyOriginal ? "" : "primary "}big wide" id="m-go" ${again && !onlyOriginal ? 'title="These looks are already made for this framing. This makes them again, as new copies."' : ""} ${off(!can, !st.photos.length ? "Add a photo first: drop one on the window, paste it, or press + at the top left." : "Tap one or more looks above to pick them, then Make.")}>${onlyOriginal ? (photos > 1 ? `Edit ${photos} photos` : "Edit this photo") : again ? "Make again" : n ? `Make ${plural(n, madeN ? "new look" : "look", madeN ? "new looks" : "looks")}` : "Make looks"}</button>
       <button class="btn big" id="m-random" title="Surprise me: six random looks, to discover new styles" ${off(!st.photos.length, "Add a photo first: drop one on the window, paste it, or press + at the top left.")}>${icon("dice")}</button></div>`;
@@ -1542,12 +1578,27 @@ function renderMake() {
     b.onmouseenter = () => { $("#m-crop-hint").textContent = cropHint(b.dataset.v); previewFrame(b.dataset.v); };
     b.onmouseleave = () => { $("#m-crop-hint").textContent = cropHint(st.crop); previewFrame(null); };
   });
-  box.querySelectorAll("#m-from button").forEach((b) => b.onclick = () => {
-    st.fromEdits = b.dataset.v === "1"; store.set("fromEdits", st.fromEdits); renderMake(); renderLooks(true);
-  });
+  renderFrom(targets, edited);
   $("#m-clear", box)?.addEventListener("click", () => { st.picked.clear(); store.set("looks", []); renderLooks(); renderMake(); });
   $("#m-go", box).onclick = () => make({ looks: send.map((l) => l.name) });
   $("#m-random", box).onclick = () => make({ random: 6 });
+}
+
+/* Make looks from: Your edit / As shot, at the top of the Styles panel, always there (docs/plans/looks-clarity.md D) */
+function renderFrom(targets, edited) {
+  const box = $("#make-from");
+  if (!box) return;
+  const many = targets.length > 1;
+  const on = edited && st.fromEdits;
+  box.innerHTML = `<div class="row"><span>Make looks from</span><div class="seg full" id="m-from" role="radiogroup" aria-label="Make looks from">
+      <button role="radio" data-v="1" aria-checked="${on}" class="${on ? "on" : ""}" ${off(!edited, "Edit the photo first (Edit tab, or A): then looks can go on top of your changes. Example: darken the player, then add Stadium Night.")}
+        title="The looks go on top of your changes: light, color, crop, removals">${YOUR_EDIT}</button>
+      <button role="radio" data-v="0" aria-checked="${!on}" class="${on ? "" : "on"}" title="The looks start from the photo as shot, your changes left out">As shot</button></div></div>
+    <p class="crop-hint">${!edited ? "No edit yet: looks start from the photo as shot." : on ? (many ? "Photos you edited keep your changes under the look." : `The looks go on top of ${YOUR_EDIT}.`) : "Your changes are left out of these looks."}</p>`;
+  box.querySelectorAll("#m-from button").forEach((b) => b.onclick = () => {
+    if (b.getAttribute("aria-disabled") === "true") return;
+    st.fromEdits = b.dataset.v === "1"; renderMake(); renderLooks(true);
+  });
 }
 
 function cropHint(v) {
@@ -1591,14 +1642,19 @@ async function editPhoto(pid = st.activePhoto) {
   st.current = r.slot; st.tab = "edit"; st.view = "single"; st.survey = [];
   st.editWhenReady = r.slot;  // (still being prepared: the editor opens by itself when it's ready)
   await refresh();
-  if (slotById(r.slot)?.state !== "done") toast("Opening the photo for editing…", { small: "A moment while it's prepared" });
+  if (slotById(r.slot)?.state !== "done") {
+    const t = toast("Opening the photo for editing…", { small: "A moment while it's prepared", sticky: true, spin: true });
+    (st.waiting ||= []).push({ t, done: () => slotById(r.slot)?.state !== "wait" && slotById(r.slot)?.state !== "now" });
+  }
 }
 
 async function make(what) {
   const photos = st.scope === "all" ? st.photos.map((p) => p.id) : st.scope === "chosen" ? [...st.chosen] : [st.activePhoto];
   const fromEdits = st.fromEdits && st.photos.some((p) => photos.includes(p.id) && p.edited);
-  if (fromEdits) toast("Putting the looks on top of your edits…", { small: "Your edited photo is saved at full size first" });
-  const r = await api("/api/run", { photos, crop: st.crop, from_edits: fromEdits, ...what });
+  closeTips();   // (the tips that led here: done)
+  const wt = fromEdits ? toast(`Putting the looks on top of ${YOUR_EDIT}…`, { small: "Your edit is saved at full size first", sticky: true, spin: true }) : null;
+  let r;
+  try { r = await api("/api/run", { photos, crop: st.crop, from_edits: fromEdits, ...what }); } finally { wt?.close(); }
   if (r.slots?.length) { st.current = r.slots[0]; st.view = "single"; st.compare = false; }
   if (what.looks?.length === 1 && what.looks[0] === "Original" && r.slots?.length === 1) { st.tab = "edit"; st.editWhenReady = r.slots[0]; }
   await refresh();
@@ -1837,12 +1893,14 @@ document.addEventListener("click", (e) => { if (!e.target.closest?.(".menu")) cl
 /* How the Looks page works: steps, from the ⓘ beside Photos */
 function showGuide() {
   modal(`<header><h2>How this page works</h2></header><div class="body cu-helpbody">
+    <p class="guide-chain"><b>${icon("lock")} As shot</b> <span>→</span> <b>${YOUR_EDIT}</b> <span>→</span> <b>Looks</b><br>
+      <small>Your photo file is never changed. Your edit is your changes to it. Each look is a style made from Your edit (or from As shot).</small></p>
     <ol class="ck-steps">
-      <li><span class="n">1</span><div><b>Add photos</b><p>Drop them on the window, paste with <kbd>⌘V</kbd>, or press <b>+</b> beside Photos. Your originals are never changed.</p></div></li>
-      <li><span class="n">2</span><div><b>Edit a photo by hand</b><p>Click the photo (or <b>Edit this photo</b> under it, or pick <b>Original</b> in the looks). Light, color, crop, remove distractions, text, posters. Everything can be undone with <kbd>⌘Z</kbd>.</p></div></li>
-      <li><span class="n">3</span><div><b>Or try ready-made looks</b><p>Tap looks on the right to pick them, then <b>Make</b>. Hover a look to preview it on your photo. <b>All N</b> puts them on every photo at once.</p></div></li>
-      <li><span class="n">4</span><div><b>Fine-tune any of them</b><p>Every picture, a look or the Original, opens in the <b>Edit</b> tab. The strip under the picture holds everything you've made; <kbd>←</kbd> <kbd>→</kbd> moves through it, <kbd>C</kbd> compares with the photo as shot.</p></div></li>
-      <li><span class="n">5</span><div><b>Keep the best and share</b><p>Press <kbd>Space</kbd> to pick your favourites, then <b>Export</b> (sizes for Instagram and print), or turn them into a <b>Reel</b>.</p></div></li>
+      <li><span class="n">1</span><div><b>Add photos</b><p>Drop them on the window, paste with <kbd>⌘V</kbd>, or press <b>+</b> beside Photos. Your photo files are never changed.</p></div></li>
+      <li><span class="n">2</span><div><b>Edit (optional)</b><p>Click the photo (or <b>Edit this photo</b>). Light, color, crop, remove distractions. This makes <b>${YOUR_EDIT}</b>. It saves by itself; <kbd>⌘Z</kbd> undoes, <b>Start over</b> goes back to the photo as shot.</p></div></li>
+      <li><span class="n">3</span><div><b>Add looks</b><p>In <b>Styles</b> on the right, choose <b>Make looks from: ${YOUR_EDIT}</b> (or As shot), tap styles to pick them, then <b>Make</b>. Each look says what it was made from. Change Your edit later, and its looks show <b>Update</b>.</p></div></li>
+      <li><span class="n">4</span><div><b>Fine-tune any of them</b><p>Click a picture in the strip, then <b>Edit</b>. The top of the Edit panel always says what you're changing. A look's sliders change that look only.</p></div></li>
+      <li><span class="n">5</span><div><b>Export, any time</b><p>Export saves new files of what you're looking at (or of your picks: <kbd>Space</kbd> picks). Removing looks never removes Your edit.</p></div></li>
     </ol>
     <p class="faint">Press <kbd>?</kbd> for every keyboard shortcut.</p></div>
     <footer><button class="btn primary" data-close>Got it</button></footer>`);
@@ -1975,16 +2033,26 @@ function init() {
   $("#view-grid").onclick = () => { st.view = "grid"; render(); };
   $("#keep-all").onclick = () => { const ids = doneSlots().filter((s) => !s.kept).map((s) => s.id); toggleKeep(ids); };
   $("#keep-none").onclick = () => toggleKeep(keptSlots().map((s) => s.id));
-  $("#drop-unpicked").onclick = () => deleteLooks(doneSlots().filter((s) => !s.kept).map((s) => s.id));
-  $("#drop-picked").onclick = () => deleteLooks(keptSlots().map((s) => s.id));
+  const looksOnly = (list) => list.filter((s) => !(isEdit(s) && s.edited));
+  menu($("#strip-more"), $("#strip-menu"));
+  $("#drop-unpicked").onclick = () => { closeMenus(); deleteLooks(looksOnly(doneSlots().filter((s) => !s.kept)).map((s) => s.id)); };
+  $("#drop-picked").onclick = () => { closeMenus(); deleteLooks(looksOnly(keptSlots()).map((s) => s.id)); };
+  $("#update-all").onclick = () => updateLooks(staleSlots().map((s) => s.id));
   $("#clear-looks").onclick = () => {
-    const m = modal(`<header><h2>Remove all looks?</h2></header><div class="body"><p style="margin:0;color:var(--muted)">The ${plural(doneSlots().length, "look")} made so far leave this session. Your photos stay, and anything you exported is kept.</p></div>
-      <footer><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="rm-go">Remove all</button></footer>`);
+    closeMenus();
+    const gone = looksOnly(st.slots), mine = st.slots.length - gone.length;
+    const m = modal(`<header><h2>Remove all looks?</h2></header><div class="body"><p style="margin:0;color:var(--muted)">${(() => { const k = gone.filter((s) => s.state === "done").length; return k === 1 ? "The 1 look made so far leaves" : `The ${k} looks made so far leave`; })()} this session.
+      ${mine ? `<b style="color:var(--text)">${YOUR_EDIT} stays</b> (${plural(mine, "photo")}). ` : ""}Your photo files stay as shot, and anything you exported is kept. Undo puts the looks back.</p></div>
+      <footer><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="rm-go">Remove all looks</button></footer>`);
     $("#rm-go", m).onclick = async () => {
       closeModal();
       await api("/api/run/stop", {});
-      await api("/api/slots/remove", { ids: st.slots.map((s) => s.id) });
-      st.current = null; st.view = "single"; refresh();
+      const r = await api("/api/slots/remove", { ids: gone.map((s) => s.id) });
+      if (gone.some((s) => s.id === st.current)) st.current = null;
+      st.view = "single"; await refresh();
+      const back = r.removed || [];
+      if (back.length) toast(`${plural(back.length, "look")} removed`, { small: mine ? `${YOUR_EDIT} is still there` : "",
+        action: { label: "Undo", run: async () => { await api("/api/slots/restore", { ids: back }); viewerSig = ""; refresh(); } } });
     };
   };
   st.crop = store.get("crop", "none");
