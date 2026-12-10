@@ -152,13 +152,20 @@ const PregameRules = (() => {
     8000, 10000, 12800, 16000, 20000, 25600, 32000, 51200];
 
   const log2 = Math.log2;
+  // the bodies and lenses someone can pick (pregame-gear.js): optional, and the quick answers work without it
+  const GEAR = typeof PregameGear !== "undefined" ? PregameGear : typeof require !== "undefined" ? (() => { try { return require("./pregame-gear.js"); } catch { return null; } })() : null;
+  const gearOf = (i) => ({ b: GEAR && i.cam ? GEAR.body(i.cam) : null, l: GEAR && i.glass ? GEAR.lens(i.glass) : null });
+  const comfyOf = (i) => { const b = gearOf(i).b; return !i.crop && b?.comfy ? b.comfy : i.sensor === "ff" ? 6400 : 3200; };
+  const apLabel = (i) => { const l = gearOf(i).l; return l ? GEAR.apTxt(l) : APERTURES[i.aperture]?.label || `f/${i.aperture}`; };
+  const variable = (i) => { const l = gearOf(i).l; return l ? l.n[0] !== l.n[1] : i.aperture === 5.6; };
   const near = (list, x) => list.reduce((a, b) => Math.abs(log2(b / x)) < Math.abs(log2(a / x)) ? b : a);
   const stopUp = (n) => STOPS.find((s) => s >= n - 0.05) ?? STOPS[STOPS.length - 1];
   const sh = (t) => `1/${near(SHUTTERS, 1 / t)}s`;
   // LEDs on 60 Hz power pulse 120 times a second: a shutter open a whole number of pulses (1/120, 1/60) sees the
   // same light in every row and frame. 1/240 (half a pulse) bands, so 120p under lights uses 1/120 (360°).
   const shV = (t) => `1/${Math.round(1 / t)}s`;  // video shutters are exact (variable shutter): 1/120, not 1/125
-  const shF = (fps) => `1/${fps >= 60 ? 120 : 60}s (variable shutter)`;
+  const shF = (fps, vs = true) => fps < 60 ? "1/60s" : vs === false ? (fps >= 120 ? "1/125s (no exact 1/120 on this body)" : "1/60s (this body has no 1/120)")
+    : vs === null ? "1/120s with Variable Shutter (if your menu has it; else 1/60s)" : "1/120s (variable shutter)";
   const fn = (n) => `f/${n}`;
   const isoTxt = (i) => `ISO ${near(ISOS, i).toLocaleString("en-US")}`;
   const ev = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toFixed(1) + " EV";
@@ -173,6 +180,13 @@ const PregameRules = (() => {
   function normalize(a) {
     const i = { ...DEFAULTS, ...(a || {}) };
     i.aperture = +i.aperture; i.focal = +i.focal;
+    // picked gear stands in for the quick answers it rolls up to: the body sets the sensor, the lens its exact
+    // aperture (at the long end) and range
+    if (i.cam != null && !(GEAR && GEAR.body(i.cam))) delete i.cam;
+    if (i.glass != null && !(GEAR && GEAR.lens(i.glass))) delete i.glass;
+    const G0 = gearOf(i);
+    if (G0.b) i.sensor = G0.b.sensor;
+    if (G0.l) { i.aperture = G0.l.n[1]; i.focal = G0.l.f[1]; i.focalMin = G0.l.f[0]; i.lens = G0.l.cov; } else delete i.focalMin;
     if (!SPORTS[i.sport].outdoor) { i.time = "indoor"; i.sky = "lights"; }
     else if (i.time === "indoor") i.time = "night";
     if (i.time === "night") i.sky = "lights";
@@ -217,7 +231,7 @@ const PregameRules = (() => {
     if (L.where === "sun" && i.time !== "6pm") return null;
     const n0 = i.aperture, tT = V && !S ? 1 / 120 : 1 / 1000;  // the test: your widest aperture at a set shutter, Auto ISO
     const read = (ev) => near(ISOS, isoFor(n0, tT, ev));
-    const floor = floorOf(i), comfy = (i.sensor === "ff" ? 6400 : 3200), ceiling = comfy * 2;
+    const floor = floorOf(i), comfy = comfyOf(i), ceiling = comfy * 2;
     const grades = GRADES.map((g, k) => {
       const lo = k ? read(GRADES[k - 1].ev) : null, hi = g.ev > -50 ? read(g.ev) : null;
       const reading = k === 0 ? `ISO ${hi.toLocaleString("en-US")} or lower` : hi ? `ISO ${lo.toLocaleString("en-US")}–${hi.toLocaleString("en-US")}` : `Over ISO ${lo.toLocaleString("en-US")}`;
@@ -259,7 +273,7 @@ const PregameRules = (() => {
 
   /** "If your photos look like this": what you see, why it happens, and the fix, for this game. */
   function troubleshoot(i, L, S, V) {
-    const night = L.where !== "sun" || i.time === "6pm", floor = floorOf(i), comfy = i.sensor === "ff" ? 6400 : 3200;
+    const night = L.where !== "sun" || i.time === "6pm", floor = floorOf(i), comfy = comfyOf(i);
     const out = [];
     const add = (when, look, why, fix) => { if (when) out.push({ look, why, fix }); };
     add(night, "Dark bands across the frame",
@@ -310,7 +324,7 @@ const PregameRules = (() => {
   // Tier 1: exposure and motion --------------------------------------------------------------------
   function stills(i, L) {
     const s = SPORTS[i.sport], ff = i.sensor === "ff", c = ff ? 0.02 : 0.013;
-    const comfy = ff ? 6400 : 3200, ceiling = ff ? 12800 : 6400;
+    const comfy = comfyOf(i), ceiling = comfy * 2;
     const g = game(i), maxA = i.aperture, f = i.focal;
     const d = g.near ? g.near.dist : Math.min(s.dist, f <= 70 ? 6 : f <= 200 ? 15 : s.dist);
     // aperture: wide open to isolate; deep enough for the group to be sharp
@@ -388,18 +402,29 @@ const PregameRules = (() => {
 
   function video(i, L) {
     const ff = i.sensor === "ff", adv = i.level === "advanced";
-    const fps = i.fps || 60, res = i.res || "4k";   // (60p for everyone: 120p is usually overkill, said in its why)
+    let fps = i.fps || 60, res = i.res || "4k";   // (60p for everyone: 120p is usually overkill, said in its why)
+    const b = gearOf(i).b, has = (r, f) => !b || GEAR.formats(b, r)?.[f] != null;
+    let swapped = null;  // a format this body doesn't record, and what it records instead
+    if (!has(res, fps)) {
+      const want = `${res === "4k" ? "4K" : "1080p"} ${fps}p`, other = res === "4k" ? "1080" : "4k";
+      if (has(other, fps)) res = other;
+      else fps = Math.max(...Object.keys(GEAR.formats(b, res)).map(Number).filter((f) => f <= fps));
+      swapped = want;
+    }
+    const crop = b ? GEAR.formats(b, res)[fps] : 1, vs = b ? b.vs : true;
     const slow = fps === 120, chosen = !!i.fps;
     const t = fps === 24 ? 1 / 50 : 1 / (fps * 2);
     const flicker = L.where !== "sun" || i.time === "6pm";
-    const tFlicker = fps >= 60 ? 1 / 120 : 1 / 60;  // (60 Hz mains: multiples of 1/120 stay clean; 1/240 doesn't)
+    // (60 Hz mains: multiples of 1/120 stay clean; 1/240 doesn't. A body without Variable Shutter has no 1/120:
+    // 1/60 up to 60p, and at 120p only 1/125, which drifts a slow band)
+    const tFlicker = fps < 60 ? 1 / 60 : vs === false ? (fps >= 120 ? 1 / 125 : 1 / 60) : 1 / 120;
     const highDR = L.where === "sun" && (i.sky === "clear" || i.sky === "mixed") && i.time !== "6pm";
     const log = adv && highDR;
     const base = log ? 800 : 100;
     const n = i.framing === "group" ? Math.max(i.aperture, 4) : i.aperture;
     const nd = Math.max(0, ndStops(n, t, base, L.start));
     const isoNeed = isoFor(n, flicker ? tFlicker : t, L.end);
-    return { fps, res, fmt: `${res === "4k" ? "4K" : "1080p"} ${fps}p`, chosen, t, tFlicker, flicker, log, base, n, nd, isoNeed, ff, slow };
+    return { fps, res, fmt: `${res === "4k" ? "4K" : "1080p"} ${fps}p`, chosen, t, tFlicker, flicker, log, base, n, nd, isoNeed, ff, slow, crop, vs, swapped, body: b };
   }
 
   // The blueprint ----------------------------------------------------------------------------------
@@ -444,7 +469,7 @@ const PregameRules = (() => {
     if (doVideo) {
       V = video(i, L);
       if (!doStills) big.push({ k: "Frame rate", v: V.fmt }, { k: "Shutter", v: V.flicker && L.where !== "sun" ? shV(V.tFlicker) : shV(V.t) }, { k: "Aperture", v: fn(V.n) });
-      big.push({ k: "ND", v: V.nd >= 0.7 ? `${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : "None" });
+      big.push({ k: "ND", v: L.where !== "sun" ? "Off" : V.nd >= 0.7 ? `${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : "None" });
       const fpsWhy = {
         120: `120p plays back at a quarter speed in a 30p edit (5x in 24p). It's usually overkill for a highlight reel: 60p already gives clean 2x slow motion (what VS Splash's Game Reel uses), and 120p needs a stop more light (1/240 in daylight), fills cards about 40% faster, and is more to sort through. Keep it for a few planned slow-motion shots.${V.res === "4k" ? " Many hybrid bodies crop the frame (about 1.5x) and soften the picture at 4K 120p: check yours in the backyard, and drop to 4K 60p or 1080p 120p if it does." : " At 1080p most bodies record 120p from the full sensor width, so there's no crop."}`,
         60: "60p is smooth for fast play and still gives 2x slow motion in a 30p reel (2.5x in 24p): the sweet spot for highlight reels. 120p is usually overkill: a stop less light, bigger files, and on many bodies a cropped, softer picture at 4K, for slow motion most reels never use.",
@@ -452,9 +477,11 @@ const PregameRules = (() => {
         24: `24p is the film look: beautiful for walk-ups, warmups and the crowd, but fast ${SPORTS[i.sport].label.toLowerCase()} play judders on pans and there's no slow motion. Consider 60p for the action and conform it to 24p in the edit.` }[V.fps];
       const resWhy = V.res === "4k" ? " 4K leaves room to crop up to 2x into a 1080 edit, or reframe for vertical." : " 1080p files are about a third the size of 4K and easier to edit, but there's no room to crop in.";
       t1.push({ label: "Frame rate", value: V.fmt + (V.chosen ? "" : " (Pregame's pick)"), why: fpsWhy + resWhy });
-      t1.push({ label: "Shutter (180° rule)", value: V.flicker ? (L.where === "sun" ? `${shV(V.t)} in daylight, ${shF(V.fps)} under the lights` : shF(V.fps)) : shV(V.t),
-        why: `Twice the frame rate gives natural motion blur: faster looks choppy and staccato, slower smears.` + (V.flicker ? ` Under LED lights on 60 Hz power (the US), set the variable shutter to exactly ${shV(V.tFlicker).replace("s", "")}${V.fps === 120 ? " (at 120p that's a 360° shutter: a touch smoother motion, but 1/240 would band)" : V.fps === 24 ? " instead of 1/50 (1/50 is out of step with US lights)" : ` instead of ${shV(V.t)}`}: the lights pulse 120 times a second, and it sees whole pulses in every frame, so no rolling bands. (On 50 Hz power, outside the Americas: ${V.fps >= 60 ? "1/100" : "1/50"}.)` : "") });
-      t1.push({ label: "ND filter", value: V.nd >= 0.7 ? `About ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"} (ND${2 ** Math.round(V.nd)})` : "Not needed",
+      t1.push({ label: "Shutter (180° rule)", value: V.flicker ? (L.where === "sun" ? `${shV(V.t)} in daylight, ${shF(V.fps, V.vs)} under the lights` : shF(V.fps, V.vs)) : shV(V.t),
+        why: `Twice the frame rate gives natural motion blur: faster looks choppy and staccato, slower smears.` + (V.flicker ? ` Under LED lights on 60 Hz power (the US), set the variable shutter to exactly ${shV(V.tFlicker).replace("s", "")}${V.fps === 120 ? " (at 120p that's a 360° shutter: a touch smoother motion, but 1/240 would band)" : V.fps === 24 ? " instead of 1/50 (1/50 is out of step with US lights)" : ` instead of ${shV(V.t)}`}: the lights pulse 120 times a second, and it sees whole pulses in every frame, so no rolling bands.${V.body && V.vs === false && V.fps >= 60 ? ` Your ${V.body.name} has no Variable Shutter, so there's no exact 1/120: ${V.fps >= 120 ? "at 120p the nearest is 1/125, which drifts a slow band through the frame. Under LEDs, shoot 60p at 1/60 instead" : "use 1/60 (a whole pulse, so clean: a touch more motion blur than 1/120)"}.` : V.body && V.vs === null ? ` Check your ${V.body.name}'s movie menu for Variable Shutter; if it isn't there, use 1/60.` : ""} (On 50 Hz power, outside the Americas: ${V.fps >= 60 ? "1/100" : "1/50"}.)` : "") });
+      if (L.where !== "sun") t1.push({ label: "ND filter", value: "Off: not recommended under lights",
+        why: `Under ${L.where === "gym" ? "gym" : "stadium"} lights there's no extra light to cut: ${shV(V.tFlicker)} at ${fn(V.n)} already needs about ${isoTxt(Math.max(100, V.isoNeed))}. An ND would only push the ISO higher (more grain), and its glass ghosts the lamps. Leave it in the bag.` });
+      else t1.push({ label: "ND filter", value: V.nd >= 0.7 ? `About ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"} (ND${2 ** Math.round(V.nd)})` : "Not needed",
         why: V.nd >= 0.7
           ? `To hold ${shV(V.t)} at ${fn(V.n)} and ISO ${V.base} in ${lightName(i, L)}, the light has to come down ${V.nd.toFixed(1)} stops.` + (i.filter === "vnd" ? (V.nd > 6 ? " That's past the clean range of most variable NDs (about 6 stops before the X pattern): stop down to f/5.6 to cut 1–2 stops instead." : " Your VND covers it.") : " Without an ND, you'd need a very fast shutter (choppy, staccato motion) or f/11 and more (no background blur). A variable ND is the fix.")
           : `The light is low enough to shoot ${shV(V.flicker && L.where !== "sun" ? V.tFlicker : V.t)} at ${fn(V.n)} without one.` });
@@ -483,10 +510,20 @@ const PregameRules = (() => {
       why: "The camera finds faces and eyes inside your box and holds them as they turn: it's the single biggest jump in keeper rate on a modern body." });
     t2.push({ label: "AF tracking sensitivity", value: `${s.sens} (${["", "Locked On", "Locked On", "Standard", "Responsive", "Responsive"][s.sens]})`, why: s.sensWhy });
     if (doStills) {
-      t2.push({ label: "Drive mode", value: i.sport === "track" || i.sport === "baseball" ? "Hi+ for predictable moments, Hi for tracking" : "Hi (not Hi+)",
+      const GB = gearOf(i).b, GL = gearOf(i).l, quick = GB && (GB.read === "fast" || GB.read === "global");
+      const cap = GB?.cap3 && GL && GL.maker !== "Sony" ? GB.cap3 : null;
+      if (quick) t2.push({ label: "Drive mode", value: `Hi+ (${Math.min(cap || 30, GB.e, 30)} fps), electronic shutter`,
+        why: `Your ${GB.name} reads its sensor ${GB.read === "global" ? "all at once (a global shutter)" : "fast (stacked)"}: the viewfinder stays live at full speed with no blackout, so Hi+ doesn't turn tracking into a slideshow.` + (GB.e > 30 ? ` It can do ${GB.e} fps, but 20–30 fps catches every moment of a game without thousands of extra frames to sort.` : "") + (cap ? ` With a ${GL.maker} lens, bursts with continuous autofocus stop at ${cap} fps: the body maker keeps full speed for its own lenses.` : "") });
+      else t2.push({ label: "Drive mode", value: (i.sport === "track" || i.sport === "baseball" ? "Hi+ for predictable moments, Hi for tracking" : "Hi (not Hi+)") + (GB?.e ? ` · Hi+ is ${GB.e} fps on your ${GB.name}` : ""),
         why: "On most hybrid bodies Hi+ shoots the most frames but shows the last frame taken instead of live action, so you follow a slideshow and lose the player on a change of direction. Hi keeps the viewfinder live." + (i.sport === "track" || i.sport === "baseball" ? " For a sprinter in a lane or a swing at the plate, the path is known: Hi+ is worth it." : "") });
-      if (L.where !== "sun" || i.time === "6pm" || i.sport === "baseball") {
-        t2.push({ label: "Shutter type", value: "Mechanical (anti-flicker on)",
+      if (GB && GB.mech === 0 && GB.read === "slow" && (L.where !== "sun" || i.time === "6pm")) {
+        t2.push({ label: "Shutter type", value: "Electronic only: anti-flicker on, Variable Shutter to fine-tune",
+          why: `Your ${GB.name} has no mechanical shutter, and its electronic shutter reads the sensor slower than LEDs pulse: expect bands at sports speeds under some lights. Anti-flicker times each frame to the peak; if bands still show, ${GB.vs ? "use Variable Shutter to fine-tune the speed until they fade" : "come down toward 1/500"}. It's the one real limit of this body for night games.` });
+      } else if (quick && (L.where !== "sun" || i.time === "6pm" || i.sport === "baseball")) {
+        t2.push({ label: "Shutter type", value: "Electronic (anti-flicker on)",
+          why: `The ${GB.name}'s ${GB.read === "global" ? "global" : "stacked"} sensor reads fast enough that the electronic shutter neither bends a bat nor rolls bands like slower sensors do. If you ever see bands under old lights, switch to ${GB.mech ? "the mechanical shutter" : "Variable Shutter"}.` });
+      } else if (L.where !== "sun" || i.time === "6pm" || i.sport === "baseball") {
+        t2.push({ label: "Shutter type", value: GB && GB.mech == null ? "Mechanical if your body has one (anti-flicker on)" : "Mechanical (anti-flicker on)",
           why: (L.where !== "sun" || i.time === "6pm" ? "Under LEDs, the electronic shutter on most non-stacked sensors records dark bands and color shifts; the mechanical shutter with anti-flicker times each frame to the lights' peak." : "")
             + (i.sport === "baseball" ? " The electronic shutter bends a fast bat (rolling shutter): mechanical keeps it straight." : "") });
       }
@@ -640,11 +677,23 @@ const PregameRules = (() => {
       `For ${s.label.toLowerCase()}, ${best}: the action comes toward you, so you get faces.`
       + (back ? " From the stands, the tips in Tier 3 get the most out of it; ask the coach or the league about field access, it's often a yes for team parents who ask."
         : g.spots.length ? (g.spots.includes(stands) ? " Spend as much of the game as you can at your field-level spot." : " You're there, or close to it.") : " Answer the optional game questions with where you can stand, and the reach above is worked out from there."));
+    // the named upgrades: only when someone picked their gear (the quick answers don't say which mount they shoot)
+    const ups = [];
+    const { b: GB, l: GL } = gearOf(i);
+    if (GEAR && (GB || GL)) {
+      const Lw = Math.min(L.start, L.end), dark = L.where !== "sun" || i.time === "6pm";
+      const lightShort = S ? Math.max(100, isoFor(i.aperture, S.t, Lw)) > S.comfy : V ? V.isoNeed > comfyOf(i) : false;
+      for (const u of GEAR.upgrades({ b: GB, l: GL, sensor: i.body || i.sensor, n: i.aperture, focal: i.focal, need: Math.round(need / 10) * 10, dark, video: !!V,
+        fast: !!S && ["soccer", "football", "basketball"].includes(i.sport), short: i.focal < need * 0.8, lightShort })) {
+        ups.push(u);
+        out.push({ tag: "upgrade", label: IDEAL_TAGS.upgrade, gear: true, title: `${u.kind === "lens" ? "Lens" : "Body"}: ${u.name} (${u.price}${u.used ? ", used" : ""})`, text: `${u.why} Price: ${u.priceSays}${u.used ? " used" : ""}.`, id: u.id });
+      }
+    }
     const worst = out.find((x) => x.tag === "short") || out.find((x) => x.tag === "upgrade");
     const extra = out.filter((x) => x.tag === "over");
     const verdict = worst ? `The one thing that would change this game the most: ${worst.title[0].toLowerCase() + worst.title.slice(1)}.`
       : extra.length ? "Your kit covers this game, with some to spare: you could carry less." : "Your kit fits this game: nothing to buy, everything to practice.";
-    return { verdict, items: out };
+    return { verdict, items: out, upgrades: ups };
   }
 
   function lightName(i, L) {
@@ -656,8 +705,8 @@ const PregameRules = (() => {
   function summary(i, L) {
     const s = SPORTS[i.sport];
     const G = GAME[i.sport], extra = ["spot", "goal", "age"].filter((k) => i[k]).map((k) => i[k].map((v) => G[k][v].label).join(" + "));
-    const body = (i.body || i.sensor) === "ff" ? "Full-Frame" : "APS-C";
-    return `${s.label} · ${MODES[i.mode].label} · ${body} Hybrid Body${i.crop ? " with an APS-C lens (crop mode)" : ""} · ${APERTURES[i.aperture].label} at ${i.focal}mm · ${FRAMING[i.framing].label} · ${TIMES[i.time].label}${L.where === "sun" ? `, ${SKIES[i.sky].label.toLowerCase()}` : ""} · ${FILTERS[i.filter].label}${i.mode !== "stills" ? ` · ${RIGS[i.rig || "handheld"].label}${i.assumed?.rig ? " (assumed)" : ""}` : ""} · ${LEVELS[i.level].label}${extra.length ? " · " + extra.join(" · ") : ""}`;
+    const body = (i.body || i.sensor) === "ff" ? "Full-Frame" : "APS-C", gb = gearOf(i).b;
+    return `${s.label} · ${MODES[i.mode].label} · ${gb ? gb.name : `${body} Hybrid Body`}${i.crop ? " with an APS-C lens (crop mode)" : ""} · ${gearOf(i).l ? gearOf(i).l.name : `${apLabel(i)} at ${i.focal}mm`} · ${FRAMING[i.framing].label} · ${TIMES[i.time].label}${L.where === "sun" ? `, ${SKIES[i.sky].label.toLowerCase()}` : ""} · ${FILTERS[i.filter].label}${i.mode !== "stills" ? ` · ${RIGS[i.rig || "handheld"].label}${i.assumed?.rig ? " (assumed)" : ""}` : ""} · ${LEVELS[i.level].label}${extra.length ? " · " + extra.join(" · ") : ""}`;
   }
 
   function hybridSplit(i, S, V, L) {
@@ -710,20 +759,24 @@ const PregameRules = (() => {
       add("warn", "Tight baselines", `You're 2–8 m from the action. ${i.focal >= 200 ? `Your ${i.focal}mm lens is too long under the basket: ` : ""}a 24-70mm (or a 35mm) for under the basket, 70-200mm for the far end.`);
       add("tip", "No flash", "Most leagues ban it, and it blinds players at the free-throw line.");
     }
-    if (i.aperture === 5.6 && L.where !== "sun") {
-      add("critical", "Your lens is losing the light", `At f/5.6, ${sh(S ? S.t : 1 / 1000)} needs about ${isoTxt(isoFor(5.6, S ? S.t : 1 / 1000, L.end))}: past the clean range. Rent or borrow an f/2.8 zoom or a fast prime (an 85mm f/1.8 costs little): it's 2 stops, which is four times the light.`);
-    } else if (i.aperture === 5.6 && i.time === "6pm") {
-      add("warn", "Variable aperture at dusk", "Your lens is f/5.6 at the long end: the last 30 minutes of a dusk game run out of light first. Zoom wider (to its brighter end) as it gets dark.");
+    if (i.aperture >= 5 && L.where !== "sun") {
+      add("critical", "Your lens is losing the light", `At ${fn(i.aperture)}, ${sh(S ? S.t : 1 / 1000)} needs about ${isoTxt(isoFor(i.aperture, S ? S.t : 1 / 1000, L.end))}: past the clean range. Rent or borrow an f/2.8 zoom or a fast prime (an 85mm f/1.8 costs little): it's 2 stops, which is four times the light.`);
+    } else if (variable(i) && i.aperture >= 5 && i.time === "6pm") {
+      add("warn", "Variable aperture at dusk", `Your lens is ${fn(i.aperture)} at the long end:`+" the last 30 minutes of a dusk game run out of light first. Zoom wider (to its brighter end) as it gets dark.");
     }
     if (S && S.iso > S.comfy) {
       add("critical", "The light won't freeze the action cleanly", `${sh(S.t)} at ${fn(S.n)} needs ${isoTxt(S.iso)}: grain will show. Keep the shutter (a blurred moment is a lost moment), shoot RAW and clean it up with a denoiser later.`);
     }
-    if (i.filter === "vnd") {
+    const dark = L.where !== "sun";  // night games and indoors: nothing to cut
+    if (dark && (i.filter === "vnd" || i.filter === "cpl")) {
+      const f = i.filter === "vnd" ? "variable ND" : "polarizer";
+      add("critical", `Leave the ${f} off tonight`, `Not recommended ${L.where === "gym" ? "indoors" : "at night"}: under lights there's no extra light to cut. The ${f} costs ${i.filter === "vnd" ? "1.5 to 8 stops" : "1.5 to 2 stops"}, pushes the ISO up into grain${V ? " (the frame rate fixes the video shutter, so nothing else can make up for it)" : ""}, and its glass ghosts the lamps. Take it off before the game.`);
+    } else if (i.filter === "vnd") {
       add("warn", "VND: watch for the X", "Near full strength, and on lenses wider than about 24mm, variable NDs show a dark X across the frame (cross-polarization). Back off the dial a notch; if the X stays, swap to a fixed ND.");
       add("critical", "VND off at dusk and indoors", "A forgotten VND costs 1.5–8 stops at the worst possible time. It comes off the moment the sun goes down or you walk inside.");
       if (i.mode === "stills") add("tip", "Stills don't need a VND", "For stills you control light with the shutter: a VND just costs light and adds a glass surface for flare.");
     }
-    if (i.filter === "cpl") {
+    if (i.filter === "cpl" && !dark) {
       add("warn", "CPL costs 1.5–2 stops", "Your Auto ISO will be higher than it looks. Remove it at dusk and indoors.");
       add("tip", "Turning the polarizer", "Rotate it while looking at the turf: the sheen disappears and the green deepens. It works best with the sun at 90° to you; with the sun behind you it does little.");
     }
@@ -742,11 +795,19 @@ const PregameRules = (() => {
     if (V && i.rig === "gimbal") {
       if (i.focal >= 400) add("warn", "A long lens on a gimbal", `At ${i.focal}mm every footstep and motor correction shows, and an extending zoom (most 100-400s) shifts the balance as it zooms. Pick one focal length and balance for it, or better: the gimbal with a 16-35 or 24-70 for walk-alongs, a monopod for the long shots.`);
       else if (i.focal >= 200) add("tip", "A 70-200 on a gimbal", "It works (an internal zoom keeps the balance), but it's about 1.5 kg up front: slower, shorter moves, and a monopod for the long, static stretches.");
-      if (i.filter === "vnd") add("warn", "Balance with the VND on", "A variable ND adds weight at the front of the lens: balance and auto-tune with it fitted, or the motors strain and buzz. Turning the VND ring on a gimbal also nudges the camera: set it before the play.");
+      if (i.filter === "vnd" && L.where === "sun") add("warn", "Balance with the VND on", "A variable ND adds weight at the front of the lens: balance and auto-tune with it fitted, or the motors strain and buzz. Turning the VND ring on a gimbal also nudges the camera: set it before the play.");
       add("tip", "Walk like a gimbal shooter", "Bent knees, heel-to-toe, elbows in: the gimbal fixes rotation, not your up-and-down bob. For low tracking shots of feet and the ball, flip to underslung (flashlight) mode.");
       add("tip", "Pace your arms", "Camera, lens and gimbal weigh about 2.5–3.5 kg. Between plays, rest it on its fold-out tripod or hold it at your chest: a whole game with arms out is a workout, and tired arms shake.");
       if (i.mode === "hybrid") add("warn", "Stills from a gimbal", "Stills on a gimbal are slow to frame and a long lens doesn't fit: plan a second body for stills, or take the camera off the gimbal at the breaks.");
     }
+    const { b: GB, l: GL } = gearOf(i);
+    if (V && V.swapped) add(V.chosen ? "warn" : "tip", V.chosen ? `${GB.name} doesn't record ${V.swapped}` : `${V.fmt} on your ${GB.name}`,
+      V.chosen ? `Everything here is worked out for ${V.fmt}, the closest it records.` : `Its 4K stops at ${Math.max(...Object.keys(GEAR.formats(GB, "4k")).map(Number))}p, so the plan uses ${V.fmt}: smooth play and 2x slow motion. For the sharpest wide shots, 4K 30p (no slow motion).`);
+    if (V && V.crop > 1.05) add("tip", `${V.fmt} crops ${V.crop}x on the ${GB.name}`, `The body records ${V.fmt} from the middle of the sensor: your ${i.focal}mm frames like ${Math.round(i.focal * V.crop)}mm (handy from the far side), and wide shots need a wider lens. ${V.crop >= 1.4 ? "The picture is a touch noisier under lights: the crop uses less of the sensor." : ""}`.trim());
+    if (GB && S && GB.cap3 && GL && GL.maker !== "Sony") add("warn", `${GL.maker} lens: ${GB.cap3} fps bursts`, `Your ${GB.name} limits bursts with continuous autofocus to ${GB.cap3} fps on ${GL.maker} and other third-party lenses. ${GB.cap3} fps is plenty for ${SPORTS[i.sport].label.toLowerCase()}; the full speed needs the body maker's lenses.`);
+    if (GB && V && !GB.ibis && !GL?.ois && i.rig === "handheld") add("warn", "No stabilization in the body or lens", `Your ${GB.name} has no in-body stabilization${GL ? " and your lens has none" : ""}: handheld video shakes at anything past about 50mm. Use the digital Active stabilization (it crops), a stabilized lens, or a monopod.`);
+    if (GB && !GB.evf && L.where === "sun" && i.time !== "6pm") add("tip", "No viewfinder in bright sun", `The ${GB.name} frames on its rear screen, which washes out in direct sun: turn its brightness to Sunny Weather, shade it with a cap brim, or fit a screen loupe.`);
+    if (GL && GL.g >= 2000) add("tip", `${(GL.g / 1000).toFixed(1)} kg of lens`, `The ${GB ? "" : ""}${GL.name.replace(/^(Sony|Tamron|Sigma) /, "")} is heavy for a whole game handheld: a monopod takes the weight and steadies the long end${S ? ` (keep ${sh(S.t)} or faster)` : ""}.`);
     if (V && i.rig === "handheld" && i.focal >= 200) add("warn", "Long-lens video, handheld", `At ${i.focal}mm a breath shows in the picture. Brace your elbows on your chest, lean on a post, or bring a monopod: it's the cheapest steadiness there is.`);
     const order = { critical: 0, warn: 1, tip: 2 };
     return w.sort((a, b) => order[a.level] - order[b.level]);
@@ -754,20 +815,21 @@ const PregameRules = (() => {
   const doVideoNoND = (i, V) => V && V.nd >= 2 && i.filter !== "vnd";
 
   function checklist(i, S, V) {
-    const ff = i.sensor === "ff";
+    const ff = i.sensor === "ff", dark = i.time === "night" || i.time === "indoor";
     const day = [
       { id: "format", text: "Format both cards in the camera (never on a computer). V60 or faster for stills bursts" + (V ? (V.res === "4k" ? ", V90 for " + V.fmt : ", V60 for " + V.fmt) : "") + "." },
       { id: "space", text: storage(i, V, ff) },
-      { id: "batt", text: "Charge the main battery and a spare" + (V ? " (video burns a battery in about 90 minutes: bring two spares)" : "") + "." },
+      { id: "batt", text: gearOf(i).b?.battery === "NP-FW50" ? `Charge three batteries: the ${gearOf(i).b.name}'s small NP-FW50 lasts about 350 shots${V ? " or 60 minutes of video" : ""}.` : "Charge the main battery and a spare" + (V ? " (video burns a battery in about 90 minutes: bring two spares)" : "") + "." },
+      ...(gearOf(i).b?.slots === 1 ? [{ id: "slot", text: `One card slot on the ${gearOf(i).b.name}: no backup copy. Use a fresh, fast card and copy it off the moment you're home.` }] : []),
       { id: "clean", text: "Clean the front and rear lens glass; check the sensor against a white sky at f/16 for dust spots." },
       { id: "test", text: "Test your recall slots (1/2/3) in the backyard at the same time of day, and shoot a few frames of a moving subject." },
-      { id: "pack", text: "Pack lens cloths, a rain sleeve and a towel" + (i.filter !== "none" ? ", and the " + { vnd: "VND", cpl: "polarizer", uv: "UV filter" }[i.filter] : "") + "." },
+      { id: "pack", text: "Pack lens cloths, a rain sleeve and a towel" + (i.filter === "none" ? "." : dark ? `. Leave the ${{ vnd: "VND", cpl: "polarizer", uv: "UV filter" }[i.filter]} off the lens: not recommended under lights.` : ", and the " + { vnd: "VND", cpl: "polarizer", uv: "UV filter" }[i.filter] + (i.time === "6pm" ? " (off when the sun goes down)." : ".")) },
     ];
     if (L_isLights(i)) day.push({ id: "fast", text: "Pack your fastest lens: under lights it's the difference between ISO 3200 and 12800." });
     if (i.time === "8am") day.push({ id: "warmup", text: "Plan to take the bag out of the car 20 minutes early to beat condensation." });
     if (V && i.rig === "gimbal") day.push(
       { id: "gimbal-charge", text: "Charge the gimbal, update its firmware the day before (never at the field), and test the camera-control cable: record starts from the gimbal's button." },
-      { id: "gimbal-balance", text: "Balance the gimbal with the exact setup: lens, hood" + (i.filter !== "none" ? ", filter" : "") + ", battery and card in. Then run auto-tune." },
+      { id: "gimbal-balance", text: "Balance the gimbal with the exact setup: lens, hood" + (i.filter !== "none" && !dark ? ", filter" : "") + ", battery and card in. Then run auto-tune." },
       { id: "gimbal-plate", text: "Pack the quick-release plate on the camera and the tool to tighten it." });
     if (V && (i.rig === "monopod" || i.rig === "tripod")) day.push({ id: "support", text: `Pack the ${i.rig} and its quick-release plate; set the fluid head's drag for the speed of play.` });
     if (V) day.push({ id: "audio", text: "Turn on the camera's mic and set levels: crowd noise and the whistle make a reel feel real." });
