@@ -126,7 +126,7 @@ const PregameRules = (() => {
   // What the lens was made for (optional: unanswered, it matches the body). An APS-C lens on a full-frame body only
   // lights the middle of the sensor: the body switches to APS-C crop, and everything is worked out as APS-C.
   const LENSES = { ff: { label: "Full-frame lenses", sub: "Cover the whole sensor" }, apsc: { label: "APS-C lenses", sub: "Smaller and lighter: a smaller image circle" } };
-  // Video format (optional: unanswered, Pregame picks 4K and 60p: 120p is usually overkill for a highlight reel)
+  // Video format (optional: unanswered, Shot Hero picks 4K and 60p: 120p is usually overkill for a highlight reel)
   const RES = { "4k": { label: "4K", sub: "Room to crop and reframe a 1080 edit" }, "1080": { label: "1080p (HD)", sub: "Smaller files, often full width at 120p" } };
   const FPS = { 24: { label: "24p", sub: "The film look" }, 30: { label: "30p", sub: "Standard for social and broadcast" },
     60: { label: "60p", sub: "Smooth play, 2x slow motion" }, 120: { label: "120p", sub: "4–5x slow motion: usually overkill" } };
@@ -476,7 +476,7 @@ const PregameRules = (() => {
         30: `30p is the standard for social and broadcast, but it has no slow motion, and fast ${SPORTS[i.sport].label.toLowerCase()} play looks a little juddery on pans. Fine for interviews, the sideline and the crowd; consider 60p for the action.`,
         24: `24p is the film look: beautiful for walk-ups, warmups and the crowd, but fast ${SPORTS[i.sport].label.toLowerCase()} play judders on pans and there's no slow motion. Consider 60p for the action and conform it to 24p in the edit.` }[V.fps];
       const resWhy = V.res === "4k" ? " 4K leaves room to crop up to 2x into a 1080 edit, or reframe for vertical." : " 1080p files are about a third the size of 4K and easier to edit, but there's no room to crop in.";
-      t1.push({ label: "Frame rate", value: V.fmt + (V.chosen ? "" : " (Pregame's pick)"), why: fpsWhy + resWhy });
+      t1.push({ label: "Frame rate", value: V.fmt + (V.chosen ? "" : " (Shot Hero's pick)"), why: fpsWhy + resWhy });
       t1.push({ label: "Shutter (180° rule)", value: V.flicker ? (L.where === "sun" ? `${shV(V.t)} in daylight, ${shF(V.fps, V.vs)} under the lights` : shF(V.fps, V.vs)) : shV(V.t),
         why: `Twice the frame rate gives natural motion blur: faster looks choppy and staccato, slower smears.` + (V.flicker ? ` Under LED lights on 60 Hz power (the US), set the variable shutter to exactly ${shV(V.tFlicker).replace("s", "")}${V.fps === 120 ? " (at 120p that's a 360° shutter: a touch smoother motion, but 1/240 would band)" : V.fps === 24 ? " instead of 1/50 (1/50 is out of step with US lights)" : ` instead of ${shV(V.t)}`}: the lights pulse 120 times a second, and it sees whole pulses in every frame, so no rolling bands.${V.body && V.vs === false && V.fps >= 60 ? ` Your ${V.body.name} has no Variable Shutter, so there's no exact 1/120: ${V.fps >= 120 ? "at 120p the nearest is 1/125, which drifts a slow band through the frame. Under LEDs, shoot 60p at 1/60 instead" : "use 1/60 (a whole pulse, so clean: a touch more motion blur than 1/120)"}.` : V.body && V.vs === null ? ` Check your ${V.body.name}'s movie menu for Variable Shutter; if it isn't there, use 1/60.` : ""} (On 50 Hz power, outside the Americas: ${V.fps >= 60 ? "1/100" : "1/50"}.)` : "") });
       if (L.where !== "sun") t1.push({ label: "ND filter", value: "Off: not recommended under lights",
@@ -891,7 +891,7 @@ const PregameRules = (() => {
     lines.push("## The ideal setup for this game", "", `_${bp.ideal.verdict}_`, "");
     for (const x of bp.ideal.items) lines.push(`- **${x.label}: ${x.title}.** ${x.text}`);
     lines.push("");
-        lines.push("Made with Pregame in VS Digital Pro.");
+        lines.push("Made with Sideline Shot Hero.");
     return lines.join("\n");
   }
 

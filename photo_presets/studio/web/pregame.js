@@ -1,8 +1,8 @@
-/* VS Digital Pro Studio: the Pregame tab. Seven questions (and three optional ones about this sport's game), then a Gameday Blueprint ordered by priority: exposure
+/* VS Digital Pro Studio: the Sideline Shot Hero tab (internally "pregame"). Seven questions (and three optional ones about this sport's game), then a Gameday Blueprint ordered by priority: exposure
    and motion, autofocus and drive, warnings, and a day-before checklist, and last the ideal setup (their kit against this game). Every piece of jargon can be tapped for
    an explanation with this game's numbers (pregame-learn.js); the triangle panel trades stops live; a short quiz
    at the end makes it stick. Playbooks are saved on this Mac (the server's pregame.json); exports go to
-   ~/Documents/Pregame. Loaded after app.js, pregame-rules.js and pregame-learn.js. */
+   ~/Documents/Sideline Shot Hero. Loaded after app.js, pregame-rules.js and pregame-learn.js. */
 
 const PGR = PregameRules, PGL = PregameLearn;
 const pg = { view: "home", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {},
@@ -22,7 +22,7 @@ const PG_STEPS = [
       { key: "focal", label: "Longest focal length", options: PGR.FOCALS },
       { key: "lens", label: "Lenses made for (optional)", optional: true, options: PGR.LENSES },
       { key: "res", label: "Video resolution (optional)", optional: true, options: PGR.RES },
-      { key: "fps", label: "Video frame rate (optional: skip and Pregame picks)", optional: true, options: PGR.FPS }] },
+      { key: "fps", label: "Video frame rate (optional: skip and Shot Hero picks)", optional: true, options: PGR.FPS }] },
   { title: "What's the shot?", why: "One player wants a wide aperture and a melted background; a play with several players needs a deeper sharp zone. Jersey color decides which way to nudge the exposure.",
     groups: [{ key: "framing", label: "Framing", options: PGR.FRAMING }, { key: "kit", label: "Team colors", options: PGR.KITS }] },
   { title: "When, and what's the light?", why: "Light sets everything else: noon sun is about 128 times brighter than stadium lights (7 stops). The 6 PM transition is the hardest light in sports.",
@@ -50,7 +50,7 @@ function renderPregame() {
     $("#pg-new").onclick = () => pgNew();
     $("#pg-labgo").onclick = () => pgLab(pg.view === "blueprint" ? PGR.build(pg.answers) : null);
     $("#pg-gloss").onclick = () => { pg.glossary = true; pg.learn = null; renderPgLearn(); };
-    $("#pg-folder").onclick = () => api("/api/reveal", { path: "~/Documents/Pregame" });
+    $("#pg-folder").onclick = () => api("/api/reveal", { path: "~/Documents/Sideline Shot Hero" });
     box.addEventListener("click", (e) => {
       const t = e.target.closest("[data-term]");
       if (t) { e.preventDefault(); pg.glossary = pg.glossary && !!t.closest("#pg-learn"); pg.learn = t.dataset.term; renderPgLearn(); }
@@ -70,6 +70,7 @@ async function pgLoadBooks() {
   const r = await api("/api/pregame/playbooks", undefined, { quiet: true }).catch(() => null);
   pg.books = r?.playbooks || [];
   renderPgBooks();
+  if (pg.view === "home") renderPgMain();  // (the front page offers to pick up the latest one)
 }
 
 function renderPgBooks() {
@@ -285,11 +286,11 @@ function renderPgHome(main) {
     ["sun", "No bands, no flicker", "Under stadium LEDs: the five settings to set before the first frame, so dark bands never happen."],
     ["info", "If your photos look like this", "Dark, blurry, grainy, orange skin, blown-out jerseys: what caused it and the one change that fixes it."],
     ["level", "Every word explained", "Tap stops, ISO or zebras for a plain explanation that uses your game's numbers, not a textbook's."],
-    ["photos", "On your phone at the field", "A cheat sheet sized for your phone, straight into Photos: AirDrop or a Pregame album."]];
+    ["photos", "On your phone at the field", "A cheat sheet sized for your phone, straight into Photos: AirDrop or a Shot Hero album."]];
   main.innerHTML = `<div class="pg-home">
     <section class="pgh-hero">
       <div class="pgh-copy">
-        <p class="pgh-eye">${icon("star")} Pregame · before the game</p>
+        <p class="pgh-eye">${icon("star")} Sideline Shot Hero · before the game</p>
         <h1>Walk in with your camera <span>already dialed.</span></h1>
         <p class="pgh-lede">Seven quick questions about the game. Back comes every camera setting, where to stand, and what to do if photos come out dark, blurry or banded. Explained in plain words, with your numbers.</p>
         <div class="pgh-cta">
@@ -341,7 +342,7 @@ function renderPgReview(main) {
       if (labels.length) return { txt: labels.join(" + "), on: true };
       if (!(g.optional || st0.optional)) return { txt: "Needs an answer", need: true };
       // skipped: say what Pregame assumes instead, where it assumes something
-      return g.key === "rig" ? { txt: "Handheld (assumed)", skip: true } : g.key === "fps" ? { txt: "Video format: Pregame's pick", skip: true } : null;
+      return g.key === "rig" ? { txt: "Handheld (assumed)", skip: true } : g.key === "fps" ? { txt: "Video format: Shot Hero's pick", skip: true } : null;
     }).filter(Boolean);
     if (!parts.length) parts.push({ txt: "Skipped (optional)", skip: true });
     const title = typeof st0.title === "function" ? st0.title(a) : st0.title;
@@ -369,7 +370,7 @@ function renderPgWizard(main) {
   const groups = s.groups.map((g) => ({ g, opts: pgVisible(g) })).filter((x) => x.opts);
   const chosen = (g, k) => g.game ? (a[g.key] || []).includes(k) : raw[g.key] != null && String(raw[g.key]) === String(k);
   main.innerHTML = `<div class="pg-wiz">
-    <div class="pg-prog"><button class="pg-home-btn" id="pg-home" title="Pregame home">${icon("left")}</button>${PG_STEPS.map((_, k) => `<button class="${k === pg.step ? "on" : k < open ? "done" : ""}" data-step="${k}" ${k > open ? "disabled" : ""} title="${k > open ? "Answer the questions before this one first" : `Question ${k + 1}`}">${k + 1}</button>`).join("")}<span class="faint">Question ${pg.step + 1} of ${PG_STEPS.length}</span></div>
+    <div class="pg-prog"><button class="pg-home-btn" id="pg-home" title="Sideline Shot Hero home">${icon("left")}</button>${PG_STEPS.map((_, k) => `<button class="${k === pg.step ? "on" : k < open ? "done" : ""}" data-step="${k}" ${k > open ? "disabled" : ""} title="${k > open ? "Answer the questions before this one first" : `Question ${k + 1}`}">${k + 1}</button>`).join("")}<span class="faint">Question ${pg.step + 1} of ${PG_STEPS.length}</span></div>
     <h1>${esc(typeof s.title === "function" ? s.title(a) : s.title)}${s.optional ? ` <span class="pg-opt-tag">Optional</span>` : ""}</h1>
     <p class="pg-why">${icon("info")}<span>${pgLinked(s.why)}</span></p>
     ${groups.map(({ g, opts }) => `<div class="pg-group">${g.finderLabel && PGG ? `<h3>${esc(g.finderLabel)}</h3>${pgFinder(g.finder)}` : ""}${g.label ? `<h3>${esc(g.label)}</h3>` : ""}${g.finder && !g.finderLabel && PGG ? pgFinder(g.finder) : ""}
@@ -483,11 +484,11 @@ function renderPgBlueprint(main) {
         <button class="btn ghost" id="pg-edit">${icon("left")} Edit answers</button>
         <div class="menu-wrap"><button class="btn ghost" id="pg-exp" aria-haspopup="menu">${icon("export")} Export <i data-i="chev"></i></button>
           <div class="menu" id="pg-exp-menu" role="menu" hidden>
-            <button role="menuitem" data-x="photos">Add to Photos<small>Phone-screen pictures in a Pregame album: iCloud Photos puts them on your iPhone</small></button>
+            <button role="menuitem" data-x="photos">Add to Photos<small>Phone-screen pictures in a Shot Hero album: iCloud Photos puts them on your iPhone</small></button>
             <button role="menuitem" data-x="airdrop">AirDrop to iPhone<small>As pictures, so they land in Photos. Unlock the phone first so it shows up fast</small></button>
             <button role="menuitem" data-x="pdf">Save the cheat sheet PDF<small>Any phone opens it: text or email it</small></button>
             <button role="menuitem" data-x="sheet">Open the cheat sheet in the browser<small>To print it</small></button>
-            <button role="menuitem" data-x="md">Markdown and JSON<small>Into ~/Documents/Pregame</small></button></div></div>
+            <button role="menuitem" data-x="md">Markdown and JSON<small>Into ~/Documents/Sideline Shot Hero</small></button></div></div>
         <button class="btn primary" id="pg-save">${icon("save")} ${pg.id && !pg.dirty ? "Saved" : "Save"}</button></div></header>
     <div class="pg-big">${bp.big.map((b) => `<div><small>${esc(b.k)}</small><b>${esc(b.v)}</b></div>`).join("")}</div>
     <div class="pg-bar"><p class="pg-hint">${icon("info")} Tap a setting to see why it was chosen. Tap a <span class="pg-term-eg">yellow term</span> for its meaning with your numbers.</p>
@@ -554,7 +555,7 @@ async function pgExport(bp, how) {
   } finally { wait?.close(); }
   const n = r.files.pictures?.length || 0, pics = `${n} picture${n === 1 ? "" : "s"}`;
   const say = {
-    photos: [`Added to Photos: ${pics} in the Pregame album`, "On the iPhone: Photos > Albums > Pregame, once iCloud Photos syncs (usually under a minute). Swipe through them like pages."],
+    photos: [`Added to Photos: ${pics} in the Shot Hero album`, "On the iPhone: Photos > Albums > Shot Hero, once iCloud Photos syncs (usually under a minute). Swipe through them like pages."],
     airdrop: ["AirDrop is open: pick your iPhone", `${pics}, one phone screen each: the iPhone saves them straight into Photos`],
     pdf: ["PDF saved", "Shown in Finder: text it, email it, or drop it in any phone's files"],
     sheet: ["Cheat sheet opened in your browser", r.folder], md: ["Exported", r.folder] }[how];

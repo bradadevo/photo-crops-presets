@@ -515,7 +515,7 @@ picture, and plain rules.
   same minute gets its own name).
 The same checks run from Terminal in the clip-analyzer project.
 
-**Pregame tab** (before the game) opens on a front page: what it does, shown with a real blueprint worked
+**Sideline Shot Hero tab** ("Shot Hero" in the tab bar; before the game) opens on a front page: what it does, shown with a real blueprint worked
 out live (youth soccer under the lights: the phone cheat sheet's numbers, the no-bands settings and the field map),
 what you get, how it works, and one way in (Build my Gameday Blueprint; See an example opens that blueprint with a
 Make mine bar; Pick up reopens the last playbook). Then seven questions (capture mode; sport; your camera and lens: tap the
@@ -557,7 +557,7 @@ standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,
 - For video and hybrid, the first question optionally asks the **video format**: 4K or 1080p, and 24, 30, 60 or 120p.
   It sets the shutter (exact, as the variable shutter takes it: 1/120, never rounded to 1/125), the flicker-safe
   shutter under lights (1/60 at 24 and 30p, 1/120 at 60 and 120p), the ND, the card speed and the storage. Skipped,
-  Pregame picks 4K 60p (2x slow motion, the sweet spot for highlight reels); 120p is offered, and its why says it's
+  Shot Hero picks 4K 60p (2x slow motion, the sweet spot for highlight reels); 120p is offered, and its why says it's
   usually overkill (a stop less light, bigger files, a cropped and softer picture at 4K on many bodies).
 - **Where to stand** (soccer, a pilot): a to-scale aerial view of the field with six spots (end line, corner
   flag, sideline at the attacking box, halfway, the other end line, the stands). From each, a soft triangle to
@@ -576,18 +576,18 @@ standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,
   delete (Undo). Kept in `pregame.json` in the settings folder.
 - **Export**: the sideline cheat sheet as phone-screen pictures (1290 x 2796, cut between lines; made with
   the Mac's own WebKit and Quartz in `studio/pdf.py`, under a second) for the iPhone's **Photos**: **Add to
-  Photos** (a Pregame album; iCloud Photos syncs it) or **AirDrop to iPhone** (an iPhone saves pictures
+  Photos** (a Shot Hero album; iCloud Photos syncs it) or **AirDrop to iPhone** (an iPhone saves pictures
   straight into Photos). Or a phone-shaped PDF for any phone, the page in the browser to print, or Markdown and
-  JSON. All into `~/Documents/Pregame` (never written over).
+  JSON. All into `~/Documents/Sideline Shot Hero` (never written over).
 - **See it on a real photo** (on the triangle) opens the Stops Lab at the blueprint's settings and light.
 - No brand or model names in its copy: "Full-Frame Hybrid Body", "APS-C Hybrid Body".
 
-**Stops Lab** (**Stops Lab** on an evaluated photo in Evaluate, or **See it on a real photo** in Pregame): the
+**Stops Lab** (**Stops Lab** on an evaluated photo in Evaluate, or **See it on a real photo** in Shot Hero): the
 photo redrawn live on the graphics card at other settings, to see what a stop, an aperture or a shutter speed
 does. Once per photo (a few seconds, cached) `clipcheck/lab.py` finds the people and how far everything was,
 with no depth model: each person from their face size, the ground from the camera's height and a horizon set
 by where the people stand, the far background at 80 m. Then `web/lab.js`:
-- **The light** (this photo's, or noon, overcast, dusk, stadium, gym, or your Pregame light) and **the
+- **The light** (this photo's, or noon, overcast, dusk, stadium, gym, or your Shot Hero light) and **the
   triangle** (shutter, aperture, ISO or Auto ISO) with a meter in stops; an aperture past your lens is marked.
 - **Depth of field** from the thin-lens formula at each pixel's distance, minus the blur the photo already had
   (the Lab can add blur, not remove it: **Show the sharp zone** hatches what would be sharper than the

@@ -136,7 +136,7 @@ def test_playbooks_and_exports(tmp_path, monkeypatch):
     from photo_presets.studio import pregame
     monkeypatch.setattr(pregame, "HOME", tmp_path)
     monkeypatch.setattr(pregame, "LIST_FILE", tmp_path / "pregame.json")
-    monkeypatch.setattr(pregame, "OUT", tmp_path / "Pregame")
+    monkeypatch.setattr(pregame, "OUT", tmp_path / "Sideline Shot Hero")
     sent = []
     monkeypatch.setattr(pregame, "add_to_photos", lambda pics: sent.extend(pics))
     app = FastAPI(); app.include_router(pregame.router)
@@ -146,7 +146,7 @@ def test_playbooks_and_exports(tmp_path, monkeypatch):
     assert c.get("/api/pregame/playbooks").json()["playbooks"][0]["checked"] == {"format": True}
     a = c.post("/api/pregame/export", json={"name": "../../evil", "files": {"md": "# one"}}).json()["files"]["md"]
     b = c.post("/api/pregame/export", json={"name": "../../evil", "files": {"md": "# two"}}).json()["files"]["md"]
-    assert Path(a).parent == tmp_path / "Pregame" and a != b  # no path escapes, never written over
+    assert Path(a).parent == tmp_path / "Sideline Shot Hero" and a != b  # no path escapes, never written over
     assert c.post("/api/pregame/export", json={"name": "x", "files": {"md": "# x"}, "photos": True}).status_code == 400
     sheet = ("<!doctype html><meta charset=utf-8><body style='background:#0B0F19;color:#fff;font:15px sans-serif'><h1>Pregame</h1><ul>"
              + "<li>a line of the sheet</li>" * 120 + "</ul>")

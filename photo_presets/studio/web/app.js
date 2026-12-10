@@ -1848,7 +1848,7 @@ window.addEventListener("drop", async (e) => {
   if ([...(e.dataTransfer?.types || [])].includes(STYLE_TYPE)) { styleDrop(e); return; }
   if (st.mode === "check") { ckUpload(await droppedFiles(e.dataTransfer)); return; }
   if (st.mode === "mute") { muUpload(await droppedFiles(e.dataTransfer)); return; }
-  if (st.mode === "pregame") { toast("Pregame works before the game", { small: "To check photos or clips you shot, use the Evaluate tab" }); return; }
+  if (st.mode === "pregame") { toast("Shot Hero works before the game", { small: "To check photos or clips you shot, use the Evaluate tab" }); return; }
   if (st.mode === "cull") { toast("Add a shoot with + (Add a folder)", { small: "Culling works on your folders where they are, so nothing is copied" }); return; }
   if (e.target.closest?.("#r-order")) return;
   if (e.target.closest?.(".kit-drop")) { for (const f of e.dataTransfer?.files || []) await addLogo(f); return; }

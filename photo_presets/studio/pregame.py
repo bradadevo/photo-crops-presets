@@ -1,8 +1,8 @@
-"""The Pregame tab: camera settings, warnings and a checklist for a game, worked out in the page
+"""The Sideline Shot Hero tab (internally "pregame"): camera settings, warnings and a checklist for a game, worked out in the page
 (web/pregame-rules.js, web/pregame-learn.js). The server only keeps the saved playbooks and writes the exports
 (Markdown, JSON and a phone-friendly cheat sheet, as a web page, a PDF and phone-screen pictures) to a folder you
 can find. The pictures go to the iPhone's Photos: AirDropped (an iPhone saves pictures straight into Photos), or
-added to a Pregame album in Photos on this Mac (iCloud Photos brings it to the phone)."""
+added to a Shot Hero album in Photos on this Mac (iCloud Photos brings it to the phone)."""
 
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ router = APIRouter()
 _STATE = Path(os.environ["ALLPROPHOTO_STATE"]) if os.environ.get("ALLPROPHOTO_STATE") else None
 HOME = _STATE or Path("~/.config/photo-crops-presets").expanduser()
 LIST_FILE = HOME / "pregame.json"
-OUT = (_STATE / "Pregame") if _STATE else Path("~/Documents/Pregame").expanduser()
-ALBUM = "Pregame"  # the album in Photos
+OUT = (_STATE / "Sideline Shot Hero") if _STATE else Path("~/Documents/Sideline Shot Hero").expanduser()
+ALBUM = "Shot Hero"  # the album in Photos
 _lock = threading.Lock()
 
 
@@ -44,7 +44,7 @@ def _save(books: list[dict]) -> None:
 def safe_name(name: str) -> str:
     """A file name from a playbook name: letters, digits, - _ . and spaces only (never a path)."""
     clean = re.sub(r"[^\w\-. ]+", "", str(name or "")).strip(" .")[:120]
-    return clean or "Pregame"
+    return clean or "Shot Hero"
 
 
 def _free(path: Path) -> Path:
@@ -79,7 +79,7 @@ def make_pdf(html: Path, pdf: Path, pictures: Path | None = None) -> list[Path]:
 
 
 def add_to_photos(pictures: list[Path]) -> None:
-    """Into the Pregame album in Photos (made if missing): iCloud Photos takes it to the iPhone."""
+    """Into the Shot Hero album in Photos (made if missing): iCloud Photos takes it to the iPhone."""
     files = ", ".join(f'POSIX file "{p}"' for p in pictures)
     script = f"""tell application "Photos"
   if not (exists album "{ALBUM}") then make new album named "{ALBUM}"
@@ -96,7 +96,7 @@ async def save_playbook(req: Request):
     body = (await req.json()).get("playbook") or {}
     if not body.get("id") or not isinstance(body.get("answers"), dict):
         raise HTTPException(400, "A playbook needs an id and its answers")
-    book = {"id": str(body["id"])[:64], "name": str(body.get("name") or "Pregame")[:120], "answers": body["answers"],
+    book = {"id": str(body["id"])[:64], "name": str(body.get("name") or "Shot Hero")[:120], "answers": body["answers"],
             "checked": body.get("checked") if isinstance(body.get("checked"), dict) else {},
             "saved": body.get("saved"), "date": str(body.get("date") or "")[:10]}
     with _lock:
@@ -117,9 +117,9 @@ def delete_playbook(pid: str):
 
 @router.post("/api/pregame/export")
 async def export(req: Request):
-    """Writes the exports the page made, {name, files: {md, json, html}}, into ~/Documents/Pregame, and then:
+    """Writes the exports the page made, {name, files: {md, json, html}}, into ~/Documents/Sideline Shot Hero, and then:
     pdf (the cheat sheet as a PDF too), pictures (and as phone-screen PNGs), photos (the pictures into the
-    Pregame album in Photos), open (the cheat sheet in the browser), reveal (in Finder), airdrop (the
+    Shot Hero album in Photos), open (the cheat sheet in the browser), reveal (in Finder), airdrop (the
     pictures, else the PDF, else the page)."""
     body = await req.json()
     name = safe_name(body.get("name"))
