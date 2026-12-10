@@ -444,7 +444,7 @@ const PregameRules = (() => {
     if (doVideo) {
       V = video(i, L);
       if (!doStills) big.push({ k: "Frame rate", v: V.fmt }, { k: "Shutter", v: V.flicker && L.where !== "sun" ? shV(V.tFlicker) : shV(V.t) }, { k: "Aperture", v: fn(V.n) });
-      big.push({ k: "ND", v: V.nd >= 0.7 ? `${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : "None" });
+      big.push({ k: "ND", v: L.where !== "sun" ? "Off" : V.nd >= 0.7 ? `${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"}` : "None" });
       const fpsWhy = {
         120: `120p plays back at a quarter speed in a 30p edit (5x in 24p). It's usually overkill for a highlight reel: 60p already gives clean 2x slow motion (what VS Splash's Game Reel uses), and 120p needs a stop more light (1/240 in daylight), fills cards about 40% faster, and is more to sort through. Keep it for a few planned slow-motion shots.${V.res === "4k" ? " Many hybrid bodies crop the frame (about 1.5x) and soften the picture at 4K 120p: check yours in the backyard, and drop to 4K 60p or 1080p 120p if it does." : " At 1080p most bodies record 120p from the full sensor width, so there's no crop."}`,
         60: "60p is smooth for fast play and still gives 2x slow motion in a 30p reel (2.5x in 24p): the sweet spot for highlight reels. 120p is usually overkill: a stop less light, bigger files, and on many bodies a cropped, softer picture at 4K, for slow motion most reels never use.",
@@ -454,7 +454,9 @@ const PregameRules = (() => {
       t1.push({ label: "Frame rate", value: V.fmt + (V.chosen ? "" : " (Pregame's pick)"), why: fpsWhy + resWhy });
       t1.push({ label: "Shutter (180° rule)", value: V.flicker ? (L.where === "sun" ? `${shV(V.t)} in daylight, ${shF(V.fps)} under the lights` : shF(V.fps)) : shV(V.t),
         why: `Twice the frame rate gives natural motion blur: faster looks choppy and staccato, slower smears.` + (V.flicker ? ` Under LED lights on 60 Hz power (the US), set the variable shutter to exactly ${shV(V.tFlicker).replace("s", "")}${V.fps === 120 ? " (at 120p that's a 360° shutter: a touch smoother motion, but 1/240 would band)" : V.fps === 24 ? " instead of 1/50 (1/50 is out of step with US lights)" : ` instead of ${shV(V.t)}`}: the lights pulse 120 times a second, and it sees whole pulses in every frame, so no rolling bands. (On 50 Hz power, outside the Americas: ${V.fps >= 60 ? "1/100" : "1/50"}.)` : "") });
-      t1.push({ label: "ND filter", value: V.nd >= 0.7 ? `About ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"} (ND${2 ** Math.round(V.nd)})` : "Not needed",
+      if (L.where !== "sun") t1.push({ label: "ND filter", value: "Off: not recommended under lights",
+        why: `Under ${L.where === "gym" ? "gym" : "stadium"} lights there's no extra light to cut: ${shV(V.tFlicker)} at ${fn(V.n)} already needs about ${isoTxt(Math.max(100, V.isoNeed))}. An ND would only push the ISO higher (more grain), and its glass ghosts the lamps. Leave it in the bag.` });
+      else t1.push({ label: "ND filter", value: V.nd >= 0.7 ? `About ${Math.round(V.nd)} stop${Math.round(V.nd) === 1 ? "" : "s"} (ND${2 ** Math.round(V.nd)})` : "Not needed",
         why: V.nd >= 0.7
           ? `To hold ${shV(V.t)} at ${fn(V.n)} and ISO ${V.base} in ${lightName(i, L)}, the light has to come down ${V.nd.toFixed(1)} stops.` + (i.filter === "vnd" ? (V.nd > 6 ? " That's past the clean range of most variable NDs (about 6 stops before the X pattern): stop down to f/5.6 to cut 1–2 stops instead." : " Your VND covers it.") : " Without an ND, you'd need a very fast shutter (choppy, staccato motion) or f/11 and more (no background blur). A variable ND is the fix.")
           : `The light is low enough to shoot ${shV(V.flicker && L.where !== "sun" ? V.tFlicker : V.t)} at ${fn(V.n)} without one.` });
@@ -718,12 +720,16 @@ const PregameRules = (() => {
     if (S && S.iso > S.comfy) {
       add("critical", "The light won't freeze the action cleanly", `${sh(S.t)} at ${fn(S.n)} needs ${isoTxt(S.iso)}: grain will show. Keep the shutter (a blurred moment is a lost moment), shoot RAW and clean it up with a denoiser later.`);
     }
-    if (i.filter === "vnd") {
+    const dark = L.where !== "sun";  // night games and indoors: nothing to cut
+    if (dark && (i.filter === "vnd" || i.filter === "cpl")) {
+      const f = i.filter === "vnd" ? "variable ND" : "polarizer";
+      add("critical", `Leave the ${f} off tonight`, `Not recommended ${L.where === "gym" ? "indoors" : "at night"}: under lights there's no extra light to cut. The ${f} costs ${i.filter === "vnd" ? "1.5 to 8 stops" : "1.5 to 2 stops"}, pushes the ISO up into grain${V ? " (the frame rate fixes the video shutter, so nothing else can make up for it)" : ""}, and its glass ghosts the lamps. Take it off before the game.`);
+    } else if (i.filter === "vnd") {
       add("warn", "VND: watch for the X", "Near full strength, and on lenses wider than about 24mm, variable NDs show a dark X across the frame (cross-polarization). Back off the dial a notch; if the X stays, swap to a fixed ND.");
       add("critical", "VND off at dusk and indoors", "A forgotten VND costs 1.5–8 stops at the worst possible time. It comes off the moment the sun goes down or you walk inside.");
       if (i.mode === "stills") add("tip", "Stills don't need a VND", "For stills you control light with the shutter: a VND just costs light and adds a glass surface for flare.");
     }
-    if (i.filter === "cpl") {
+    if (i.filter === "cpl" && !dark) {
       add("warn", "CPL costs 1.5–2 stops", "Your Auto ISO will be higher than it looks. Remove it at dusk and indoors.");
       add("tip", "Turning the polarizer", "Rotate it while looking at the turf: the sheen disappears and the green deepens. It works best with the sun at 90° to you; with the sun behind you it does little.");
     }
@@ -742,7 +748,7 @@ const PregameRules = (() => {
     if (V && i.rig === "gimbal") {
       if (i.focal >= 400) add("warn", "A long lens on a gimbal", `At ${i.focal}mm every footstep and motor correction shows, and an extending zoom (most 100-400s) shifts the balance as it zooms. Pick one focal length and balance for it, or better: the gimbal with a 16-35 or 24-70 for walk-alongs, a monopod for the long shots.`);
       else if (i.focal >= 200) add("tip", "A 70-200 on a gimbal", "It works (an internal zoom keeps the balance), but it's about 1.5 kg up front: slower, shorter moves, and a monopod for the long, static stretches.");
-      if (i.filter === "vnd") add("warn", "Balance with the VND on", "A variable ND adds weight at the front of the lens: balance and auto-tune with it fitted, or the motors strain and buzz. Turning the VND ring on a gimbal also nudges the camera: set it before the play.");
+      if (i.filter === "vnd" && L.where === "sun") add("warn", "Balance with the VND on", "A variable ND adds weight at the front of the lens: balance and auto-tune with it fitted, or the motors strain and buzz. Turning the VND ring on a gimbal also nudges the camera: set it before the play.");
       add("tip", "Walk like a gimbal shooter", "Bent knees, heel-to-toe, elbows in: the gimbal fixes rotation, not your up-and-down bob. For low tracking shots of feet and the ball, flip to underslung (flashlight) mode.");
       add("tip", "Pace your arms", "Camera, lens and gimbal weigh about 2.5–3.5 kg. Between plays, rest it on its fold-out tripod or hold it at your chest: a whole game with arms out is a workout, and tired arms shake.");
       if (i.mode === "hybrid") add("warn", "Stills from a gimbal", "Stills on a gimbal are slow to frame and a long lens doesn't fit: plan a second body for stills, or take the camera off the gimbal at the breaks.");
@@ -754,20 +760,20 @@ const PregameRules = (() => {
   const doVideoNoND = (i, V) => V && V.nd >= 2 && i.filter !== "vnd";
 
   function checklist(i, S, V) {
-    const ff = i.sensor === "ff";
+    const ff = i.sensor === "ff", dark = i.time === "night" || i.time === "indoor";
     const day = [
       { id: "format", text: "Format both cards in the camera (never on a computer). V60 or faster for stills bursts" + (V ? (V.res === "4k" ? ", V90 for " + V.fmt : ", V60 for " + V.fmt) : "") + "." },
       { id: "space", text: storage(i, V, ff) },
       { id: "batt", text: "Charge the main battery and a spare" + (V ? " (video burns a battery in about 90 minutes: bring two spares)" : "") + "." },
       { id: "clean", text: "Clean the front and rear lens glass; check the sensor against a white sky at f/16 for dust spots." },
       { id: "test", text: "Test your recall slots (1/2/3) in the backyard at the same time of day, and shoot a few frames of a moving subject." },
-      { id: "pack", text: "Pack lens cloths, a rain sleeve and a towel" + (i.filter !== "none" ? ", and the " + { vnd: "VND", cpl: "polarizer", uv: "UV filter" }[i.filter] : "") + "." },
+      { id: "pack", text: "Pack lens cloths, a rain sleeve and a towel" + (i.filter === "none" ? "." : dark ? `. Leave the ${{ vnd: "VND", cpl: "polarizer", uv: "UV filter" }[i.filter]} off the lens: not recommended under lights.` : ", and the " + { vnd: "VND", cpl: "polarizer", uv: "UV filter" }[i.filter] + (i.time === "6pm" ? " (off when the sun goes down)." : ".")) },
     ];
     if (L_isLights(i)) day.push({ id: "fast", text: "Pack your fastest lens: under lights it's the difference between ISO 3200 and 12800." });
     if (i.time === "8am") day.push({ id: "warmup", text: "Plan to take the bag out of the car 20 minutes early to beat condensation." });
     if (V && i.rig === "gimbal") day.push(
       { id: "gimbal-charge", text: "Charge the gimbal, update its firmware the day before (never at the field), and test the camera-control cable: record starts from the gimbal's button." },
-      { id: "gimbal-balance", text: "Balance the gimbal with the exact setup: lens, hood" + (i.filter !== "none" ? ", filter" : "") + ", battery and card in. Then run auto-tune." },
+      { id: "gimbal-balance", text: "Balance the gimbal with the exact setup: lens, hood" + (i.filter !== "none" && !dark ? ", filter" : "") + ", battery and card in. Then run auto-tune." },
       { id: "gimbal-plate", text: "Pack the quick-release plate on the camera and the tool to tighten it." });
     if (V && (i.rig === "monopod" || i.rig === "tripod")) day.push({ id: "support", text: `Pack the ${i.rig} and its quick-release plate; set the fluid head's drag for the speed of play.` });
     if (V) day.push({ id: "audio", text: "Turn on the camera's mic and set levels: crowd noise and the whistle make a reel feel real." });

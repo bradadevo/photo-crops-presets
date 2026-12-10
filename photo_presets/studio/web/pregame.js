@@ -141,6 +141,12 @@ function pgVisible(group) {
     if (a.time === "indoor" || a.time === "night") return null;
     return Object.entries(group.options).filter(([k]) => k !== "lights");
   }
+  if (group.key === "filter" && (a.time === "night" || a.time === "indoor" || a.time === "6pm")) {  // under lights: say so on each choice
+    const dark = a.time !== "6pm";
+    const sub = dark ? { none: "Recommended under lights", vnd: "Not recommended at night", cpl: "Not recommended at night", uv: "Off under lights: it ghosts the lamps" }
+      : { none: "Simplest for a game into the dark", vnd: "For the daylight part: off at sunset", cpl: "For the daylight part: off at sunset", uv: "Off once the lights take over" };
+    return Object.entries(group.options).map(([k, o]) => [k, { ...o, sub: sub[k] || o.sub }]);
+  }
   return Object.entries(group.options);
 }
 
