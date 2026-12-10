@@ -556,7 +556,7 @@ const PregameRules = (() => {
       lights: lightsCheck(i, L, S, V), fixes: troubleshoot(i, L, S, V) };
   }
 
-  // Why not the alternative, and how each setting leans on the others: one line each, with this game's numbers ----
+  // How to shoot it (the setting, and how it leans on the others) and what not to do: one line each, with this game's numbers ----
   function teach(label, i, S, V) {
     const s = SPORTS[i.sport], g = game(i), iso = (x) => isoTxt(Math.max(100, x));
     const run = 7 * g.speed;  // m/s: a player at full speed
@@ -864,8 +864,8 @@ const PregameRules = (() => {
       lines.push(`## Tier ${t.id}: ${t.title} (${t.badge})`, "");
       for (const x of t.items || []) {
         lines.push(x.level ? `- **${x.level === "critical" ? "CRITICAL" : x.level === "warn" ? "Warning" : "Tip"}: ${x.title}.** ${x.text}` : `- **${x.label}: ${x.value}.** ${x.why}`);
-        if (x.not) lines.push(`  - _Why not:_ ${x.not.replace(/^Not (.)/, (_, c) => c.toUpperCase())}`);
-        if (x.ties) lines.push(`  - _Works with:_ ${x.ties}`);
+        if (x.ties) lines.push(`  - _How to shoot it:_ ${x.value}. ${x.ties}`);
+        if (x.not) lines.push(`  - _What not to do:_ ${x.not.replace(/^Not (.)/, (_, c) => c.toUpperCase())}`);
       }
       for (const g of t.checklist || []) {
         lines.push(`### ${g.title}`, "");

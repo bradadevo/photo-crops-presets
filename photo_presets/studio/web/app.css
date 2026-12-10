@@ -2365,3 +2365,13 @@ body.style-drag #strip-wrap::after { content: attr(data-drop); position: absolut
 @media (max-width: 1100px) { .pgh-hero { grid-template-columns: 1fr; } .pgh-art { min-height: 440px; } .pgh-feats, .pgh-steps { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 720px) { .pg-home { padding: 16px; } .pgh-hero { padding: 22px; } .pgh-copy h1 { font-size: 40px; } .pgh-feats, .pgh-steps { grid-template-columns: 1fr; }
   .pgh-field { display: none; } .pgh-phone { position: relative; margin: 0 auto; transform: none; } .pgh-art { min-height: 0; } .pgh-tag { display: none; } .pgh-band { flex-direction: column; align-items: flex-start; } }
+
+/* Pregame: how to shoot it first (green), then what not to do (rose) */
+.pg-teach > div { display: block !important; padding: 10px 12px !important; margin-top: 8px !important; border: 0 !important; border-radius: 10px; }
+.pg-teach .do { background: rgba(52, 211, 153, .07); box-shadow: inset 3px 0 0 var(--emerald); }
+.pg-teach .no { background: rgba(251, 113, 133, .07); box-shadow: inset 3px 0 0 var(--rose); }
+.pg-teach b { display: flex !important; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 700 !important; }
+.pg-teach .do b { color: var(--emerald) !important; } .pg-teach .no b { color: var(--rose) !important; }
+.pg-teach b svg { width: 13px; height: 13px; }
+.pg-teach strong { color: #e2e8f0; font-weight: 600; }
+.pg-nw { white-space: nowrap; }

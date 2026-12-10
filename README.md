@@ -550,7 +550,7 @@ standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,
 - **Teaching** (`web/pregame-learn.js`): every bit of jargon is tappable (zebras, stops, the 180° rule, Hi+,
   ND…) for a plain explanation, a picture of it, what it means with this game's numbers and something to
   try; **Glossary** lists them all. **Your numbers on the exposure triangle** trades stops live (ISO, motion,
-  sharp zone, grain); **Test yourself** asks three questions built from the blueprint.
+  sharp zone, grain); **Test yourself** asks ten questions built from the blueprint (the game's own numbers: stills, video, the light). Every setting opens to **How to shoot it** (the setting and how it leans on the others) and then **What not to do** (the tempting alternative and what it costs).
 - Nothing is pre-answered: each required question waits for a choice, and the blueprint is never built from
   answers nobody gave. The blueprint opens short (each setting and its value); tap one for why, or switch on
   **Show every why**. Your numbers on the exposure triangle and the quiz are under **Practice** at the end.

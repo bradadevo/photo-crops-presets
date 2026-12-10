@@ -1,7 +1,7 @@
 /* Pregame: the teacher. For someone who knows their camera's menus but not the ideas behind them: every bit of
    jargon in a blueprint can be tapped for a plain explanation, an everyday picture of it, what it means with
    *this* game's numbers, and something to try. "The triangle, with your numbers" lets you trade stops and see what
-   each choice costs; "Test yourself" asks three questions built from the blueprint, so it sticks.
+   each choice costs; "Test yourself" asks ten questions built from the blueprint, so it sticks.
    Uses PregameRules (pregame-rules.js) for the arithmetic. No page code: testable on its own. */
 
 const PregameLearn = (() => {
@@ -172,29 +172,74 @@ const PregameLearn = (() => {
   }
 
   // Test yourself -----------------------------------------------------------------------------------
+  // Test yourself: ten questions built from this blueprint's own numbers (stills, video, the light and the field)
   function quiz(bp) {
-    const i = bp.inputs, s = st(bp), v = vd(bp), q = [];
+    const i = bp.inputs, s = st(bp), v = vd(bp), S = [], V = [], C = [];
+    const lights = bp.light.where !== "sun" || i.time === "6pm", ff = i.sensor === "ff", c = ff ? 0.02 : 0.013;
     const drop = bp.light.end !== bp.light.start ? bp.light.start - bp.light.end : 2;
+    const nr = (x) => R.STOPS.reduce((p, q) => Math.abs(q - x) < Math.abs(p - x) ? q : p);
+    const a = i.aperture, b = nr(a * 2), mid = nr(a * 1.41);
+    const isoNow = s ? s.iso : v ? v.isoNeed : 1600;
+    // (options are written so the right one isn't always first)
+    C.push({ q: `The light drops 2 stops ${i.time === "6pm" ? "as the sun sets" : "when a cloud covers the sun"}. Your shutter and aperture stay put. What does Auto ISO do?`,
+      options: ["Doubles", "Goes up 4x", "Halves"], answer: 1,
+      why: `Two stops is 2 x 2 = 4 times less light, so ISO goes up 4x: from ${iso(isoNow)} to about ${iso(isoNow * 4)}.` + (s && drop > 2.5 ? ` (At this game's dusk it's about ${drop.toFixed(0)} stops: ${iso(s.iso)} to ${iso(s.isoEnd)}.)` : "") });
+    C.push({ q: `You go from f/${a} to f/${b}. How much light do you give up?`,
+      options: ["1 stop", "2 stops (a quarter of the light)", "4 stops"], answer: 1,
+      why: `f/${a} → f/${mid} → f/${b}: two full stops (each about x1.4).` + (s ? ` In return the sharp zone gets about twice as deep: ${R.cm(R.depth(a, s.f, s.d, c))} → ${R.cm(R.depth(b, s.f, s.d, c))}.` : "") });
+    C.push({ q: "During warmups the zebras flash all over the white jerseys. What do you change?",
+      options: ["ISO up", "Exposure compensation down, a third of a stop at a time", "AF tracking sensitivity"], answer: 1,
+      why: "Stripes mean pure white with no detail. Darken until they just stop: the faces stay fine, the shirts keep their folds and logos. ISO up would make it worse." });
+    C.push({ q: "A player sprints straight at you. Which focus mode keeps them sharp?", options: ["AF-S (single)", "Manual focus", "AF-C (continuous)"], answer: 2,
+      why: "AF-S locks once and stays there; the player leaves the sharp zone in a fraction of a second. AF-C keeps moving the focus with them, many times a second." });
+    C.push({ q: "The histogram is piled up against its right edge. What does that mean?", options: ["The photo is too dark", "Perfect exposure", "Highlights are clipped: the whites have lost their detail"], answer: 2,
+      why: "The right edge is pure white. Anything piled there has no detail left (a white jersey with no folds). Bring exposure down until the pile just leaves the edge." });
+    if (lights) C.push({ q: "Under the lights, skin looks orange in one frame and green in the next. What's the fix?",
+      options: ["A fixed white balance (Kelvin or custom)", "Auto white balance", "More exposure compensation"], answer: 0,
+      why: "Auto WB re-guesses every frame as the lights pulse and the background changes. A fixed Kelvin (about 4000–5600K, or custom off a white jersey) makes every frame match." });
     if (s) {
-      q.push({ q: `The light drops 2 stops ${i.time === "6pm" ? "as the sun sets" : "when a cloud covers the sun"}. Your shutter and aperture stay put. What does Auto ISO do?`,
-        options: ["Doubles", "Goes up 4x", "Halves"], answer: 1,
-        why: `Two stops is 2 x 2 = 4 times less light, so ISO goes up 4x: from ${iso(s.iso)} to about ${iso(s.iso * 4)}.` + (drop > 2.5 ? ` (At this game's dusk it's about ${drop.toFixed(0)} stops: ${iso(s.iso)} to ${iso(s.isoEnd)}.)` : "") });
-      const a = i.aperture, nr = (x) => R.STOPS.reduce((p, q) => Math.abs(q - x) < Math.abs(p - x) ? q : p), b = nr(a * 2), mid = nr(a * 1.41);
-      q.push({ q: `For a group shot you go from f/${a} to f/${b}. How much light do you give up?`,
-        options: ["1 stop", "2 stops (a quarter of the light)", "4 stops"], answer: 1,
-        why: `f/${a} → f/${mid} → f/${b}: two full stops (each about x1.4). In return the sharp zone gets about twice as deep: ${R.cm(R.depth(a, s.f, s.d, i.sensor === "ff" ? 0.02 : 0.013))} → ${R.cm(R.depth(b, s.f, s.d, i.sensor === "ff" ? 0.02 : 0.013))}.` });
-      q.push({ q: "During warmups the zebras flash all over the white jerseys. What do you change?",
-        options: ["Exposure compensation down, a third of a stop at a time", "ISO up", "AF tracking sensitivity"], answer: 0,
-        why: "Stripes mean pure white with no detail. Darken until they just stop: the faces stay fine, the shirts keep their folds and logos. ISO up would make it worse." });
+      S.push({ q: `You speed the shutter up from ${R.sh(s.t)} to ${R.sh(s.t / 2)}. With Auto ISO, what happens?`,
+        options: ["Nothing changes", `ISO doubles (about ${iso(s.iso * 2)})`, "The aperture closes"], answer: 1,
+        why: `Half as long open is half the light: one stop. In M with Auto ISO the camera makes it up with ISO: ${iso(s.iso)} → ${iso(s.iso * 2)}. Your aperture never moves.` });
+      S.push({ q: `You can have ${R.sh(s.t * 2)} at ${iso(s.iso / 2)} or ${R.sh(s.t)} at ${iso(s.iso)}. Which is better for a sprinting player?`,
+        options: [`${R.sh(s.t * 2)}: less grain`, `${R.sh(s.t)}: sharper`, "They're the same"], answer: 1,
+        why: "Grain can be cleaned afterwards with a denoiser; motion blur can't be fixed. Keep the shutter, pay in ISO." });
+      S.push({ q: `At f/${s.n}, ${s.f}mm and ${s.d} m, about how deep is the sharp zone?`,
+        options: [R.cm(R.depth(s.n, s.f, s.d, c) / 4), R.cm(R.depth(s.n, s.f, s.d, c)), R.cm(R.depth(s.n, s.f, s.d, c) * 4)], answer: 1,
+        why: `About ${R.cm(R.depth(s.n, s.f, s.d, c))}: a player is sharp, the background isn't. Twice as far away, it's four times as deep; twice the focal length, a quarter.` });
+      S.push({ q: `Auto ISO is capped at ${s.ceiling.toLocaleString("en-US")} and the light keeps falling. What happens to your next photos?`,
+        options: ["The shutter slows down", "They get darker", "The camera stops shooting"], answer: 1,
+        why: "In M mode the shutter and aperture are yours: past the cap the camera can't add light, so frames come out darker (you'll see it on the screen). Lift the cap or open the aperture." });
+      S.push({ q: "Why Hi, not Hi+, to follow a player in the burst?", options: ["Hi+ makes smaller files", "Hi keeps the viewfinder live; Hi+ shows a slideshow of the last frames", "Hi+ can't autofocus"], answer: 1,
+        why: "On most hybrid bodies Hi+ trades the live view for speed: you follow pictures that have already happened and lose the player on a cut. (Stacked-sensor bodies keep it live, so they can use Hi+.)" });
+      S.push({ q: "Zone focus keeps grabbing the defender in front of your player. What do you change?", options: ["A faster shutter", "Tracking with a smaller area (Expanded Flexible Spot) on your player", "A higher ISO"], answer: 1,
+        why: "Zone picks the nearest face in a big box. A smaller tracking area starts on the player you choose, and subject recognition holds their eye." });
+      S.push({ q: "Why shoot RAW for a game like this?", options: ["Smaller files", "More room to fix exposure and white balance, and a denoiser works far better on it", "Faster bursts"], answer: 1,
+        why: "RAW keeps everything the sensor saw: lift a dark frame, fix the color, and AI denoising cleans high-ISO grain far better than on a JPEG." });
+      if (lights) S.push({ q: "Dark bands roll across your night frames. What prevents them?", options: ["A faster shutter", "A higher ISO", "The mechanical shutter with anti-flicker on, no faster than 1/2000"], answer: 2,
+        why: "LEDs pulse 120 times a second. The electronic shutter reads the sensor slower than that, so rows catch different brightness. Mechanical plus anti-flicker times each frame to the peak." });
     }
     if (v) {
-      q.push({ q: `You switch from 60p to 120p for slow motion. Where does the shutter go?`, options: ["Stays 1/125", "1/250", "1/1000"], answer: 1,
-        why: "The 180° rule: 1 over twice the frame rate. 120p → 1/250. That's a stop less light, so open up, raise ISO, or back off the ND a stop." });
-      if (!s) q.push({ q: "Bright sun, f/2.8, 60p, 1/125. The picture is far too bright. What's the right fix?",
+      V.push({ q: "You switch from 60p to 120p for slow motion in daylight. Where does the shutter go?", options: ["Stays 1/125", "1/250", "1/1000"], answer: 1,
+        why: "The 180° rule: 1 over twice the frame rate. 120p → 1/250. That's a stop less light, so open up, raise ISO, or back off the ND a stop. (Under LEDs, stay at 1/120 instead: 1/240 bands.)" });
+      V.push({ q: "At 30p, what shutter gives natural-looking motion?", options: ["1/60", "1/1000", "1/30"], answer: 0,
+        why: "Twice the frame rate (the 180° rule): enough blur per frame that motion flows. 1/1000 looks choppy, like a flip book." });
+      if (lights) V.push({ q: `Video under LED lights at ${v.fps >= 60 ? "60p" : `${v.fps}p`}: which shutter keeps the bands away?`,
+        options: [v.fps >= 60 ? "1/125" : "1/50", v.fps >= 60 ? (v.vs === false ? "1/60" : "1/120") : "1/60", v.fps >= 60 ? "1/250" : "1/100"], answer: 1,
+        why: `The lights pulse 120 times a second (60 Hz power). A shutter that's a whole number of pulses (1/120, 1/60) sees the same light in every row.${v.vs === false ? " Your body has no exact 1/120, so 1/60." : ""}` });
+      V.push({ q: "Why 60p for a highlight reel?", options: ["Smaller files", "Smooth on fast play, and 2x slow motion in a 30p edit", "It's brighter"], answer: 1,
+        why: "60p frames slowed to 30p play at half speed and still look smooth. 120p gives more slow motion but costs a stop of light and much bigger files." });
+      if (lights) V.push({ q: "Why a standard profile, not log, under the lights?", options: ["Log can't record at night", "There's little range to save, and log adds noise in the dark", "Standard is sharper"], answer: 1,
+        why: "Log shines in harsh sun with deep shade. Under lights the scene is flat, and log's higher base ISO and grading only add noise." });
+      if (bp.light.where === "sun" && i.time !== "6pm") V.push({ q: "Bright sun, f/2.8, 60p, 1/125. The picture is far too bright. What's the right fix?",
         options: ["Raise the shutter to 1/2000", "An ND filter", "Lower the frame rate"], answer: 1,
         why: "A faster shutter makes motion choppy, and the frame rate is your look. ND cuts the light and keeps both." });
+      V.push({ q: "A player runs at the camera and the focus lags behind. Which settings fix it?", options: ["A higher ISO", "Faster AF transition speed and a more responsive subject shift", "A smaller aperture"], answer: 1,
+        why: "The video defaults are slow and cinematic. Faster transition and shift let the focus keep up with a player closing in." });
     }
-    return q.slice(0, 3);
+    // ten: the game's own mode first, then what both share
+    const pick = i.mode === "hybrid" ? [...S.slice(0, 4), ...V.slice(0, 3), ...C, ...S.slice(4), ...V.slice(3)] : [...(s ? S : V), ...C, ...(s ? V : S)];
+    return pick.slice(0, 10);
   }
 
   return { TERMS, termsIn, explain, trade, quiz };

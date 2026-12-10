@@ -427,8 +427,11 @@ function pgBuild() {
 function pgLinked(text) {
   let out = "", at = 0;
   for (const m of PGL.termsIn(text)) {
-    out += esc(text.slice(at, m.index)) + `<button class="pg-term" data-term="${m.id}" title="What's this?">${esc(text.slice(m.index, m.index + m.length))}</button>`;
-    at = m.index + m.length;
+    // (punctuation right after a term stays on its line: a button is a break point otherwise)
+    const tail = /^[.,:;!?)]+/.exec(text.slice(m.index + m.length))?.[0] || "";
+    const btn = `<button class="pg-term" data-term="${m.id}" title="What's this?">${esc(text.slice(m.index, m.index + m.length))}</button>`;
+    out += esc(text.slice(at, m.index)) + (tail ? `<span class="pg-nw">${btn}${esc(tail)}</span>` : btn);
+    at = m.index + m.length + tail.length;
   }
   return out + esc(text.slice(at));
 }
@@ -437,13 +440,20 @@ const PG_TIER_LINE = { 1: "The numbers that decide whether the moment comes out 
   3: "What can go wrong in this light, with this kit, and the fix.", 4: "Tick them off as you go: the ticks are saved with the playbook." };
 const PG_LEVEL = { critical: "Critical", warn: "Heads up", tip: "Pro tip" };
 
+/** "Not f/5.6: the zone grows…" as what not to do: the thing in bold, then why. */
+function pgDont(t) {
+  const m = /^Not (.+?): (.+)$/s.exec(t);
+  if (!m) return pgLinked(t.replace(/^Not /, ""));
+  const thing = m[1].replace(/^([a-z])(?!\/)/, (c) => c.toUpperCase());
+  return `<strong>${esc(thing)}.</strong> ${pgLinked(m[2].replace(/^([a-z])/, (c) => c.toUpperCase()))}`;
+}
+
 function renderPgBlueprint(main) {
   const bp = PGR.build(pg.answers);
-  const notTxt = (t) => t.replace(/^Not ([a-z])(?!\/)/, (_, c) => c.toUpperCase()).replace(/^Not /, "");
   const open = pg.whyAll ? " open" : "";
   const card = (x) => `<details class="pg-set"${open}><summary><span class="k">${esc(x.label)}</span><span class="v">${esc(x.value)}</span><i class="pg-chev" data-i="chev"></i></summary>
     <div class="pg-body"><p>${pgLinked(x.why)}</p>
-    ${x.not || x.ties ? `<div class="pg-teach">${x.not ? `<div class="no"><b>Why not</b><span>${pgLinked(notTxt(x.not))}</span></div>` : ""}${x.ties ? `<div class="ties"><b>Works with</b><span>${pgLinked(x.ties)}</span></div>` : ""}</div>` : ""}</div></details>`;
+    ${x.not || x.ties ? `<div class="pg-teach"><div class="do"><b>${icon("check")} How to shoot it</b><span><strong>${esc(x.value)}.</strong> ${x.ties ? pgLinked(x.ties) : ""}</span></div>${x.not ? `<div class="no"><b>${icon("x")} What not to do</b><span>${pgDont(x.not)}</span></div>` : ""}</div>` : ""}</div></details>`;
   const alert = (x) => `<details class="pg-alert is-${x.level}"${open || (x.level === "critical" ? " open" : "")}><summary><span class="lv">${PG_LEVEL[x.level]}</span><b>${esc(x.title)}</b><i class="pg-chev" data-i="chev"></i></summary><div class="pg-body"><p>${pgLinked(x.text)}</p></div></details>`;
   const head = (n, title, line, badge, cls = "") => `<header class="pg-th"><span class="n ${cls}">${n}</span><div><h2>${esc(title)}</h2><p>${esc(line)}</p></div>${badge ? `<em>${esc(badge)}</em>` : ""}</header>`;
   const tierHtml = bp.tiers.map((t) => `<section class="pg-tier t${t.id}">${head(t.id, t.title, PG_TIER_LINE[t.id] || "", t.badge)}
@@ -598,7 +608,7 @@ function pgStops(x, iso = false) {
 function pgQuiz(bp) {
   const qs = PGL.quiz(bp);
   if (!qs.length) return "";
-  return `<section class="pg-quiz"><h2>${icon("check")} Test yourself <small class="faint">three questions from this blueprint</small></h2>
+  return `<section class="pg-quiz"><h2>${icon("check")} Test yourself <small class="faint">ten questions from this blueprint</small></h2>
     ${qs.map((q, k) => { const a = pg.quiz[k]; return `<div class="pg-q"><p><b>${k + 1}.</b> ${pgLinked(q.q)}</p>
       <div class="pg-qopts">${q.options.map((o, j) => `<button data-q="${k}" data-a="${j}" class="${a == null ? "" : j === q.answer ? "right" : j === a ? "wrong" : "dim"}" ${a != null ? "disabled" : ""}>${esc(o)}</button>`).join("")}</div>
       ${a != null ? `<p class="pg-qwhy ${a === q.answer ? "right" : "wrong"}">${a === q.answer ? "Right. " : "Not quite. "}${pgLinked(q.why)}</p>` : ""}</div>`; }).join("")}
