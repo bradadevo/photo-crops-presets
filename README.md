@@ -524,7 +524,9 @@ the Full-Frame card) and adds what the body really records (4K 60p crops 1.5x on
 (stacked and global bodies shoot Hi+ electronic; Tamron and Sigma lenses cap the fastest bodies at 15 fps), its
 clean ISO, stabilization, viewfinder, battery and card slots, the lens's exact aperture and range, and named
 upgrades with a price tier in the ideal setup (only for picked gear: the quick answers don't say the mount). The
-video format questions sit with the camera and grey out what it can't record. Optionally, what the lenses are made for (an APS-C lens on a full-frame
+video format questions sit with the camera and grey out what it can't record. **Your answers** (the blueprint's Edit answers, or All answers
+once every question is answered) puts every answer on one page: tap one to change just that, and it comes straight
+back, so a returning shooter changes the time or the field and rebuilds. Optionally, what the lenses are made for (an APS-C lens on a full-frame
 body puts it in crop mode, and everything is worked out that way); framing and team colors; time and sky; filter, and for video (optional) what holds
 the camera (handheld, monopod, tripod or a 3-axis gimbal: it sets the stabilization, and a gimbal gets its mode,
 follow speed and balance, its own warnings for long lenses, a VND and hybrid stills, a checklist and a place in
