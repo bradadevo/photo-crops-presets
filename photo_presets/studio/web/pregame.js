@@ -5,7 +5,7 @@
    ~/Documents/Pregame. Loaded after app.js, pregame-rules.js and pregame-learn.js. */
 
 const PGR = PregameRules, PGL = PregameLearn;
-const pg = { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {},
+const pg = { view: "home", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {},
   books: [], learn: null, tri: null, quiz: {}, glossary: false, dirty: false };
 
 const PG_STEPS = [
@@ -91,7 +91,7 @@ function renderPgBooks() {
 }
 
 function pgNew() {
-  Object.assign(pg, { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {}, quiz: {}, tri: null, dirty: false, back: null });
+  Object.assign(pg, { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {}, quiz: {}, tri: null, dirty: false, back: null, example: false });
   renderPgBooks(); renderPgMain();
 }
 
@@ -104,7 +104,7 @@ function pgStartOver(label = "Answers cleared") {
 }
 
 function pgOpen(b, copy = false) {
-  Object.assign(pg, { view: "blueprint", answers: PGR.normalize(b.answers), name: b.name, nameEdited: true, id: b.id, checked: { ...(b.checked || {}) },
+  Object.assign(pg, { example: false, view: "blueprint", answers: PGR.normalize(b.answers), name: b.name, nameEdited: true, id: b.id, checked: { ...(b.checked || {}) },
     quiz: {}, tri: null, dirty: copy });
   renderPgBooks(); renderPgMain();
   if (copy) toast("A copy to change", { small: "Edit the answers, rename it, then Save" });
@@ -246,6 +246,7 @@ function pgWireFinders(main) {
 function renderPgMain() {
   const main = $("#pg-main");
   if (!main) return;
+  if (pg.view === "home") return renderPgHome(main);
   if (pg.view === "wizard") return renderPgWizard(main);
   if (pg.view === "review") return renderPgReview(main);
   renderPgBlueprint(main);
@@ -264,6 +265,63 @@ function pgFirstOpen() {
     if (pgMissing(k).length) return k;
   }
   return PG_STEPS.length;
+}
+
+// The front page: what Pregame does, shown with a real blueprint (a youth night game, worked out live), and one
+// clear way in. The example is the hardest light there is, because that's the game people come here to fix.
+const PG_EXAMPLE = { mode: "stills", sport: "soccer", sensor: "ff", aperture: 2.8, focal: 200, framing: "single", kit: "light", time: "night",
+  filter: "none", level: "beginner", spot: ["goal"], age: ["kids"] };
+function pgStart() { pgNew(); }
+function pgExample() {
+  Object.assign(pg, { view: "blueprint", answers: { ...PG_EXAMPLE }, name: "Example: youth soccer under the lights", nameEdited: true, id: null, checked: {}, quiz: {}, tri: null, dirty: false, example: true });
+  renderPgBooks(); renderPgMain(); $("#pg-main").scrollTop = 0;
+}
+function renderPgHome(main) {
+  const bp = PGR.build(PG_EXAMPLE), F = typeof PregameField !== "undefined" ? PregameField.plan(bp) : null;
+  const big = bp.big, last = pg.books[0];
+  const feats = [
+    ["target", "Exact settings, in order", `Shutter, aperture, ISO, focus and drive for your game, most important first. Tonight's example: ${big.map((b) => b.v.replace("Auto ≈ ", "ISO ")).join(" · ")}.`],
+    ["layout", "Where to stand", "An overhead map of the field with the best spots, and a triangle from each one to the action it catches."],
+    ["sun", "No bands, no flicker", "Under stadium LEDs: the five settings to set before the first frame, so dark bands never happen."],
+    ["info", "If your photos look like this", "Dark, blurry, grainy, orange skin, blown-out jerseys: what caused it and the one change that fixes it."],
+    ["level", "Every word explained", "Tap stops, ISO or zebras for a plain explanation that uses your game's numbers, not a textbook's."],
+    ["photos", "On your phone at the field", "A cheat sheet sized for your phone, straight into Photos: AirDrop or a Pregame album."]];
+  main.innerHTML = `<div class="pg-home">
+    <section class="pgh-hero">
+      <div class="pgh-copy">
+        <p class="pgh-eye">${icon("star")} Pregame · before the game</p>
+        <h1>Walk in with your camera <span>already dialed.</span></h1>
+        <p class="pgh-lede">Seven quick questions about the game. Back comes every camera setting, where to stand, and what to do if photos come out dark, blurry or banded. Explained in plain words, with your numbers.</p>
+        <div class="pgh-cta">
+          <button class="btn primary pgh-go" id="pgh-go">Build my Gameday Blueprint ${icon("right")}</button>
+          <button class="btn ghost" id="pgh-ex">See an example</button></div>
+        <p class="pgh-proof"><span>${icon("check")} About 2 minutes</span><span>${icon("check")} Any full-frame or APS-C hybrid body</span><span>${icon("check")} Built from real night games</span></p>
+        ${last ? `<button class="pgh-resume" id="pgh-resume">${icon("undo")} Pick up <b>${esc(last.name)}</b></button>` : ""}
+      </div>
+      <div class="pgh-art" aria-hidden="true">
+        ${F ? `<div class="pgh-field">${PregameField.svg(F, F.best, false)}<span class="pgh-tag t1">${icon("target")} Best spot: beside the goal</span></div>` : ""}
+        <div class="pgh-phone"><div class="pgh-notch"></div>
+          <p class="pgh-ph-top">Soccer · Under the lights</p>
+          <p class="pgh-ph-title">Gameday Blueprint</p>
+          <div class="pgh-ph-big">${big.map((b) => `<div><small>${esc(b.k)}</small><b>${esc(b.v.replace("Auto ≈ ", "≈"))}</b>${b.k === "ISO" ? "<i>Auto</i>" : ""}</div>`).join("")}</div>
+          <ul class="pgh-ph-list">${(bp.lights?.prevent || []).slice(0, 3).map((x) => `<li>${icon("check")} ${esc(x.set.replace(/: /, " · "))}</li>`).join("")}</ul>
+          <p class="pgh-ph-warn">${icon("info")} ${esc(bp.fixes[0].look)}? The fix is in your blueprint.</p></div>
+        <span class="pgh-tag t2">${icon("sun")} No bands under LEDs</span>
+      </div>
+    </section>
+    <section class="pgh-sec"><h2>What you get</h2>
+      <div class="pgh-feats">${feats.map(([ic, t, d]) => `<div class="pgh-feat">${icon(ic)}<b>${esc(t)}</b><p>${esc(d)}</p></div>`).join("")}</div></section>
+    <section class="pgh-sec"><h2>How it works</h2>
+      <ol class="pgh-steps">
+        <li><span>1</span><b>Answer seven questions</b><p>The sport, the light, your camera and lens (pick your exact model, or the closest match), and where you can stand.</p></li>
+        <li><span>2</span><b>Read your blueprint</b><p>Settings first, then warnings and a day-before checklist. Tap any word you don't know.</p></li>
+        <li><span>3</span><b>Take it to the field</b><p>Send the cheat sheet to your phone's Photos and save the playbook for the next game: one change and it's ready.</p></li></ol></section>
+    <section class="pgh-band"><div><b>The light changes every game. Your settings should too.</b><p>Two minutes now saves a night of blurry, grainy photos.</p></div>
+      <button class="btn primary pgh-go" id="pgh-go2">Build my Gameday Blueprint ${icon("right")}</button></section>
+  </div>`;
+  paintIcons(main);
+  $("#pgh-go").onclick = pgStart; $("#pgh-go2").onclick = pgStart; $("#pgh-ex").onclick = pgExample;
+  $("#pgh-resume")?.addEventListener("click", () => pgOpen(last));
 }
 
 /** Every answer on one page: a returning shooter changes the one thing that's different today and goes. */
@@ -311,7 +369,7 @@ function renderPgWizard(main) {
   const groups = s.groups.map((g) => ({ g, opts: pgVisible(g) })).filter((x) => x.opts);
   const chosen = (g, k) => g.game ? (a[g.key] || []).includes(k) : raw[g.key] != null && String(raw[g.key]) === String(k);
   main.innerHTML = `<div class="pg-wiz">
-    <div class="pg-prog">${PG_STEPS.map((_, k) => `<button class="${k === pg.step ? "on" : k < open ? "done" : ""}" data-step="${k}" ${k > open ? "disabled" : ""} title="${k > open ? "Answer the questions before this one first" : `Question ${k + 1}`}">${k + 1}</button>`).join("")}<span class="faint">Question ${pg.step + 1} of ${PG_STEPS.length}</span></div>
+    <div class="pg-prog"><button class="pg-home-btn" id="pg-home" title="Pregame home">${icon("left")}</button>${PG_STEPS.map((_, k) => `<button class="${k === pg.step ? "on" : k < open ? "done" : ""}" data-step="${k}" ${k > open ? "disabled" : ""} title="${k > open ? "Answer the questions before this one first" : `Question ${k + 1}`}">${k + 1}</button>`).join("")}<span class="faint">Question ${pg.step + 1} of ${PG_STEPS.length}</span></div>
     <h1>${esc(typeof s.title === "function" ? s.title(a) : s.title)}${s.optional ? ` <span class="pg-opt-tag">Optional</span>` : ""}</h1>
     <p class="pg-why">${icon("info")}<span>${pgLinked(s.why)}</span></p>
     ${groups.map(({ g, opts }) => `<div class="pg-group">${g.finderLabel && PGG ? `<h3>${esc(g.finderLabel)}</h3>${pgFinder(g.finder)}` : ""}${g.label ? `<h3>${esc(g.label)}</h3>` : ""}${g.finder && !g.finderLabel && PGG ? pgFinder(g.finder) : ""}
@@ -342,6 +400,7 @@ function renderPgWizard(main) {
   });
   main.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => { pg.step = +b.dataset.step; renderPgMain(); });
   $("#pg-clear").onclick = () => pgStartOver();
+  $("#pg-home").onclick = () => { pg.view = "home"; renderPgMain(); };
   $("#pg-back").onclick = () => { pg.step = Math.max(0, pg.step - 1); renderPgMain(); };
   $("#pg-jump")?.addEventListener("click", () => pgBuild());
   $("#pg-next").onclick = () => missing.length ? null : pg.back === "review" ? pgBackToReview() : last ? pgBuild() : (pg.step++, renderPgMain());
@@ -403,7 +462,9 @@ function renderPgBlueprint(main) {
           <div id="pf-det">${PregameField.detail(field, field.spots.find((x) => x.id === sel), esc)}</div></div></div></section>`);
   }
   const tiers = tierHtml.join("");
+  const ex = pg.example && !pg.dirty;
   main.innerHTML = `<div class="pg-bp">
+    ${ex ? `<div class="pg-exbar">${icon("star")}<span><b>This is an example:</b> youth soccer under the lights, a full-frame body and a 70-200mm f/2.8. Yours is worked out for your game and your gear.</span><button class="btn primary" id="pg-exgo">Make mine ${icon("right")}</button></div>` : ""}
     <header class="pg-head">
       <div class="pg-title"><input id="pg-name" value="${esc(pg.name || bp.name)}" spellcheck="false" aria-label="Playbook name" title="Rename it: suggested as Sport_Mode_Time_Weather_Date">
         <p>${esc(bp.summary)}</p></div>
@@ -456,6 +517,7 @@ function renderPgBlueprint(main) {
   $("#pg-whyall").onchange = (e) => { pg.whyAll = e.target.checked; main.querySelectorAll("details.pg-set, details.pg-alert").forEach((d) => { d.open = pg.whyAll || d.classList.contains("is-critical"); }); };
   $("#pg-over").onclick = () => pgStartOver("Started over");
   $("#pg-edit").onclick = () => { pg.view = "review"; renderPgMain(); };
+  $("#pg-exgo")?.addEventListener("click", () => pgStart());
   $("#pg-save").onclick = pgSave;
   $("#pg-name").oninput = (e) => { pg.name = e.target.value; pg.nameEdited = true; pg.dirty = true; $("#pg-save").innerHTML = `${icon("save")} Save`; paintIcons($("#pg-save")); };
   $("#pg-exp").onclick = (e) => { e.stopPropagation(); $("#pg-exp-menu").hidden = !$("#pg-exp-menu").hidden; };

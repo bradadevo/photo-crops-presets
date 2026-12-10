@@ -515,7 +515,10 @@ picture, and plain rules.
   same minute gets its own name).
 The same checks run from Terminal in the clip-analyzer project.
 
-**Pregame tab** (before the game): seven questions (capture mode; sport; your camera and lens: tap the
+**Pregame tab** (before the game) opens on a front page: what it does, shown with a real blueprint worked
+out live (youth soccer under the lights: the phone cheat sheet's numbers, the no-bands settings and the field map),
+what you get, how it works, and one way in (Build my Gameday Blueprint; See an example opens that blueprint with a
+Make mine bar; Pick up reopens the last playbook). Then seven questions (capture mode; sport; your camera and lens: tap the
 closest quick answers (sensor, widest aperture and longest focal length), or find the exact body and lens by name
 (`web/pregame-gear.js`: 21 E-mount bodies and about 40 Sony, Tamron and Sigma sports lenses, specs checked on the
 web in December 2026, price tiers $ to $$$$). A picked model rolls up into its quick answers (the a7 IV lights
