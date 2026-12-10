@@ -1,11 +1,11 @@
-/* VS Digital Pro Studio: the Pregame tab. Seven questions (and three optional ones about this sport's game), then a Gameday Blueprint ordered by priority: exposure
+/* VS Digital Pro Studio: the Sideline Shot Hero tab (internally "pregame"). Seven questions (and three optional ones about this sport's game), then a Gameday Blueprint ordered by priority: exposure
    and motion, autofocus and drive, warnings, and a day-before checklist, and last the ideal setup (their kit against this game). Every piece of jargon can be tapped for
    an explanation with this game's numbers (pregame-learn.js); the triangle panel trades stops live; a short quiz
    at the end makes it stick. Playbooks are saved on this Mac (the server's pregame.json); exports go to
-   ~/Documents/Pregame. Loaded after app.js, pregame-rules.js and pregame-learn.js. */
+   ~/Documents/Sideline Shot Hero. Loaded after app.js, pregame-rules.js and pregame-learn.js. */
 
 const PGR = PregameRules, PGL = PregameLearn;
-const pg = { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {},
+const pg = { view: "home", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {}, mine: {},
   books: [], learn: null, tri: null, quiz: {}, glossary: false, dirty: false };
 
 const PG_STEPS = [
@@ -22,10 +22,10 @@ const PG_STEPS = [
       { key: "focal", label: "Longest focal length", options: PGR.FOCALS },
       { key: "lens", label: "Lenses made for (optional)", optional: true, options: PGR.LENSES },
       { key: "res", label: "Video resolution (optional)", optional: true, options: PGR.RES },
-      { key: "fps", label: "Video frame rate (optional: skip and Pregame picks)", optional: true, options: PGR.FPS }] },
+      { key: "fps", label: "Video frame rate (optional: skip and Shot Hero picks)", optional: true, options: PGR.FPS }] },
   { title: "What's the shot?", why: "One player wants a wide aperture and a melted background; a play with several players needs a deeper sharp zone. Jersey color decides which way to nudge the exposure.",
     groups: [{ key: "framing", label: "Framing", options: PGR.FRAMING }, { key: "kit", label: "Team colors", options: PGR.KITS }] },
-  { title: "When, and what's the light?", why: "Light sets everything else: noon sun is about 128 times brighter than stadium lights (7 stops). The 6 PM transition is the hardest light in sports.",
+  { title: "When, and what's the light?", why: "Light sets everything else: noon sun is about 128 times brighter than stadium lights (7 stops). The last hour and a half before sunset, into the lights, is the hardest light in sports.",
     groups: [{ key: "time", label: "Time", options: PGR.TIMES }, { key: "sky", label: "Sky", options: PGR.SKIES }] },
   { title: (a) => a.mode === "stills" ? "Any filter on the lens?" : "Filter, and what holds the camera",
     why: "Filters cost light and add their own traps: a variable ND shows an X at full strength, a polarizer eats 1.5–2 stops, and any filter can ghost under stadium lights. For video, what holds the camera decides the stabilization settings: a gimbal wants the camera's own turned down, a tripod wants it off.",
@@ -50,7 +50,7 @@ function renderPregame() {
     $("#pg-new").onclick = () => pgNew();
     $("#pg-labgo").onclick = () => pgLab(pg.view === "blueprint" ? PGR.build(pg.answers) : null);
     $("#pg-gloss").onclick = () => { pg.glossary = true; pg.learn = null; renderPgLearn(); };
-    $("#pg-folder").onclick = () => api("/api/reveal", { path: "~/Documents/Pregame" });
+    $("#pg-folder").onclick = () => api("/api/reveal", { path: "~/Documents/Sideline Shot Hero" });
     box.addEventListener("click", (e) => {
       const t = e.target.closest("[data-term]");
       if (t) { e.preventDefault(); pg.glossary = pg.glossary && !!t.closest("#pg-learn"); pg.learn = t.dataset.term; renderPgLearn(); }
@@ -70,6 +70,7 @@ async function pgLoadBooks() {
   const r = await api("/api/pregame/playbooks", undefined, { quiet: true }).catch(() => null);
   pg.books = r?.playbooks || [];
   renderPgBooks();
+  if (pg.view === "home") renderPgMain();  // (the front page offers to pick up the latest one)
 }
 
 function renderPgBooks() {
@@ -91,20 +92,20 @@ function renderPgBooks() {
 }
 
 function pgNew() {
-  Object.assign(pg, { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {}, quiz: {}, tri: null, dirty: false, back: null });
+  Object.assign(pg, { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {}, mine: {}, quiz: {}, tri: null, dirty: false, back: null, example: false });
   renderPgBooks(); renderPgMain();
 }
 
 /** Clear every answer and go back to question 1, with Undo (a saved playbook stays saved). */
 function pgStartOver(label = "Answers cleared") {
-  const keep = JSON.parse(JSON.stringify({ view: pg.view, step: pg.step, answers: pg.answers, name: pg.name, nameEdited: pg.nameEdited, id: pg.id, checked: pg.checked, dirty: pg.dirty }));
+  const keep = JSON.parse(JSON.stringify({ view: pg.view, step: pg.step, answers: pg.answers, name: pg.name, nameEdited: pg.nameEdited, id: pg.id, checked: pg.checked, mine: pg.mine, dirty: pg.dirty }));
   pgNew();
   toast(label, { small: "Back to question 1 with nothing answered" + (keep.id ? ": your saved playbook is untouched" : ""),
     action: { label: "Undo", run: () => { Object.assign(pg, keep, { quiz: {}, tri: null }); renderPgBooks(); renderPgMain(); } } });
 }
 
 function pgOpen(b, copy = false) {
-  Object.assign(pg, { view: "blueprint", answers: PGR.normalize(b.answers), name: b.name, nameEdited: true, id: b.id, checked: { ...(b.checked || {}) },
+  Object.assign(pg, { example: false, view: "blueprint", answers: PGR.normalize(b.answers), name: b.name, nameEdited: true, id: b.id, checked: { ...(b.checked || {}) }, mine: { ...(b.mine || {}) },
     quiz: {}, tri: null, dirty: copy });
   renderPgBooks(); renderPgMain();
   if (copy) toast("A copy to change", { small: "Edit the answers, rename it, then Save" });
@@ -121,8 +122,8 @@ async function pgSave() {
   const name = ($("#pg-name")?.value || "").trim() || PGR.name(pg.answers);
   pg.name = name;
   pg.id = pg.id || `pg${Date.now().toString(36)}`;
-  await api("/api/pregame/playbooks", { playbook: { id: pg.id, name, answers: pg.answers, checked: pg.checked, saved: new Date().toISOString() } });
-  pg.dirty = false;
+  await api("/api/pregame/playbooks", { playbook: { id: pg.id, name, answers: pg.answers, checked: pg.checked, mine: pg.mine, saved: new Date().toISOString() } });
+  pg.dirty = false; pg.example = false;
   await pgLoadBooks();
   renderPgMain();
   toast(`Saved ${name}`, { small: "In Playbooks on the left: open it again on game day" });
@@ -133,9 +134,9 @@ function pgVisible(group) {
   const a = PGR.normalize(pg.answers);
   if ((group.key === "rig" || group.key === "res" || group.key === "fps") && a.mode === "stills") return null;
   if (group.game) return Object.entries(PGR.GAME[a.sport][group.key]);
-  if (group.key === "time") {
-    const indoor = !PGR.SPORTS[a.sport].outdoor;
-    return Object.entries(group.options).filter(([k]) => indoor ? k === "indoor" : k !== "indoor");
+  if (group.key === "time") {  // outdoors: daytime (an exact hour on the slider) or night; indoors: the gym
+    if (!PGR.SPORTS[a.sport].outdoor) return Object.entries(group.options).filter(([k]) => k === "indoor");
+    return [["day", { label: "Daytime", sub: "Pick the kick-off hour, sunrise to sunset" }], ["night", group.options.night]];
   }
   if (group.key === "sky") {
     if (a.time === "indoor" || a.time === "night") return null;
@@ -246,16 +247,42 @@ function pgWireFinders(main) {
 function renderPgMain() {
   const main = $("#pg-main");
   if (!main) return;
+  if (pg.view === "home") return renderPgHome(main);
   if (pg.view === "wizard") return renderPgWizard(main);
   if (pg.view === "review") return renderPgReview(main);
   renderPgBlueprint(main);
 }
 
 /** The answer a required row still needs (none chosen, or one that no longer fits), per step. */
+// The time question: a daytime answer is an exact hour (with that day's sunrise and sunset); the rules file it in a bucket
+const PG_DAY = ["8am", "noon", "4pm", "6pm"], PG_HOUR = { "8am": 9, noon: 12, "4pm": 16, "6pm": 18 };
+const PG_PART = { "8am": "Low morning sun: flare and long shadows", noon: "The sun high overhead: the harshest contrast", "4pm": "Afternoon: warmer, lower sun",
+  "6pm": "Golden hour, then dusk and the lights: the hardest light" };
+function pgVal(key) { const v = pg.answers[key]; return key === "time" && PG_DAY.includes(v) ? "day" : v; }
+/** Today's sunrise and sunset where the game is: your location if you shared it, otherwise your time zone's. */
+function pgSun() {
+  const d = new Date(), tz = -d.getTimezoneOffset() / 60, std = -new Date(d.getFullYear(), 0, 1).getTimezoneOffset() / 60;
+  const p = pg.answers.place || { lat: 39, lon: std * 15 };
+  return PGR.sunTimes(d, p.lat, p.lon, tz);
+}
+function pgSetHour(h, sun = pg.answers.sun || pgSun()) {
+  h = Math.min(sun.set, Math.max(sun.rise, Math.round(h * 4) / 4));
+  Object.assign(pg.answers, { hour: h, sun, time: PGR.timeOf(h, sun) });
+  pg.dirty = true;
+}
+function pgHourPicker() {
+  const sun = pg.answers.sun || pgSun(), h = pg.answers.hour ?? Math.min(sun.set, Math.max(sun.rise, PG_HOUR[pg.answers.time] ?? 12));
+  const pct = (x) => ((x - sun.rise) / (sun.set - sun.rise) * 100).toFixed(1);
+  return `<div class="pg-hour"><div class="pg-hour-top"><b id="pg-hour-v">${PGR.clock(h)}</b><span id="pg-hour-say">${esc(PG_PART[PGR.timeOf(h, sun)])}</span></div>
+    <div class="pg-hour-track" style="--gold:${pct(sun.set - 1.5)}%"><input type="range" id="pg-hour" min="${sun.rise}" max="${sun.set}" step="0.25" value="${h}" aria-label="Kick-off time"></div>
+    <div class="pg-hour-ends"><span>${icon("sun")} Sunrise ${PGR.clock(sun.rise)}</span><span>Golden hour ${PGR.clock(sun.set - 1.5)}</span><span>Sunset ${PGR.clock(sun.set)}</span></div>
+    <p class="faint">Sun times for today ${pg.answers.place ? "at your location" : "in your time zone"}. ${pg.answers.place ? "" : `<button class="pg-link" id="pg-here">Use my location</button> for exact times.`} After sunset, pick Night.</p></div>`;
+}
+
 function pgMissing(k) {
   const st0 = PG_STEPS[k];
   if (st0.optional) return [];
-  return st0.groups.map((g) => ({ g, opts: pgVisible(g) })).filter(({ g, opts }) => opts && !g.optional && !opts.some(([v]) => String(v) === String(pg.answers[g.key])));
+  return st0.groups.map((g) => ({ g, opts: pgVisible(g) })).filter(({ g, opts }) => opts && !g.optional && !opts.some(([v]) => String(v) === String(pgVal(g.key))));
 }
 /** The first question with a required row unanswered (or the length when all are done). */
 function pgFirstOpen() {
@@ -264,6 +291,63 @@ function pgFirstOpen() {
     if (pgMissing(k).length) return k;
   }
   return PG_STEPS.length;
+}
+
+// The front page: what Pregame does, shown with a real blueprint (a youth night game, worked out live), and one
+// clear way in. The example is the hardest light there is, because that's the game people come here to fix.
+const PG_EXAMPLE = { mode: "stills", sport: "soccer", sensor: "ff", aperture: 2.8, focal: 200, framing: "single", kit: "light", time: "night",
+  filter: "none", level: "beginner", spot: ["goal"], age: ["kids"] };
+function pgStart() { pgNew(); }
+function pgExample() {
+  Object.assign(pg, { view: "blueprint", answers: { ...PG_EXAMPLE }, name: "Example: youth soccer under the lights", nameEdited: true, id: null, checked: {}, mine: {}, quiz: {}, tri: null, dirty: false, example: true });
+  renderPgBooks(); renderPgMain(); $("#pg-main").scrollTop = 0;
+}
+function renderPgHome(main) {
+  const bp = PGR.build(PG_EXAMPLE), F = typeof PregameField !== "undefined" ? PregameField.plan(bp) : null;
+  const big = bp.big, last = pg.books[0];
+  const feats = [
+    ["target", "Exact settings, in order", `Shutter, aperture, ISO, focus and drive for your game, most important first. Tonight's example: ${big.map((b) => b.v.replace("Auto ≈ ", "ISO ")).join(" · ")}.`],
+    ["layout", "Where to stand", "An overhead map of the field with the best spots, and a triangle from each one to the action it catches."],
+    ["sun", "No bands, no flicker", "Under stadium LEDs: the five settings to set before the first frame, so dark bands never happen."],
+    ["info", "If your photos look like this", "Dark, blurry, grainy, orange skin, blown-out jerseys: what caused it and the one change that fixes it."],
+    ["level", "Every word explained", "Tap stops, ISO or zebras for a plain explanation that uses your game's numbers, not a textbook's."],
+    ["photos", "On your phone at the field", "A cheat sheet sized for your phone, straight into Photos: AirDrop or a Shot Hero album."]];
+  main.innerHTML = `<div class="pg-home">
+    <section class="pgh-hero">
+      <div class="pgh-copy">
+        <p class="pgh-eye">${icon("star")} Sideline Shot Hero · before the game</p>
+        <h1>Walk in with your camera <span>already dialed.</span></h1>
+        <p class="pgh-lede">Seven quick questions about the game. Back comes every camera setting, where to stand, and what to do if photos come out dark, blurry or banded. Explained in plain words, with your numbers.</p>
+        <div class="pgh-cta">
+          <button class="btn primary pgh-go" id="pgh-go">Build my Gameday Blueprint ${icon("right")}</button>
+          <button class="btn ghost" id="pgh-ex">See an example</button></div>
+        <p class="pgh-proof"><span>${icon("check")} About 2 minutes</span><span>${icon("check")} Any full-frame or APS-C hybrid body</span><span>${icon("check")} Built from real night games</span></p>
+        ${last ? `<button class="pgh-resume" id="pgh-resume">${icon("undo")} Pick up <b>${esc(last.name)}</b></button>` : ""}
+      </div>
+      <div class="pgh-art" aria-hidden="true">
+        ${F ? `<div class="pgh-field">${PregameField.svg(F, F.best, false)}<span class="pgh-tag t1">${icon("target")} Best spot: beside the goal</span></div>` : ""}
+        <div class="pgh-phone"><div class="pgh-notch"></div>
+          <p class="pgh-ph-top">Soccer · Under the lights</p>
+          <p class="pgh-ph-title">Gameday Blueprint</p>
+          <div class="pgh-ph-big">${big.map((b) => `<div><small>${esc(b.k)}</small><b>${esc(b.v.replace("Auto ≈ ", "≈"))}</b>${b.k === "ISO" ? "<i>Auto</i>" : ""}</div>`).join("")}</div>
+          <ul class="pgh-ph-list">${(bp.lights?.prevent || []).slice(0, 3).map((x) => `<li>${icon("check")} ${esc(x.set.replace(/: /, " · "))}</li>`).join("")}</ul>
+          <p class="pgh-ph-warn">${icon("info")} ${esc(bp.fixes[0].look)}? The fix is in your blueprint.</p></div>
+        <span class="pgh-tag t2">${icon("sun")} No bands under LEDs</span>
+      </div>
+    </section>
+    <section class="pgh-sec"><h2>What you get</h2>
+      <div class="pgh-feats">${feats.map(([ic, t, d]) => `<div class="pgh-feat">${icon(ic)}<b>${esc(t)}</b><p>${esc(d)}</p></div>`).join("")}</div></section>
+    <section class="pgh-sec"><h2>How it works</h2>
+      <ol class="pgh-steps">
+        <li><span>1</span><b>Answer seven questions</b><p>The sport, the light, your camera and lens (pick your exact model, or the closest match), and where you can stand.</p></li>
+        <li><span>2</span><b>Read your blueprint</b><p>Settings first, then warnings and a day-before checklist. Tap any word you don't know.</p></li>
+        <li><span>3</span><b>Take it to the field</b><p>Send the cheat sheet to your phone's Photos and save the playbook for the next game: one change and it's ready.</p></li></ol></section>
+    <section class="pgh-band"><div><b>The light changes every game. Your settings should too.</b><p>Two minutes now saves a night of blurry, grainy photos.</p></div>
+      <button class="btn primary pgh-go" id="pgh-go2">Build my Gameday Blueprint ${icon("right")}</button></section>
+  </div>`;
+  paintIcons(main);
+  $("#pgh-go").onclick = pgStart; $("#pgh-go2").onclick = pgStart; $("#pgh-ex").onclick = pgExample;
+  $("#pgh-resume")?.addEventListener("click", () => pgOpen(last));
 }
 
 /** Every answer on one page: a returning shooter changes the one thing that's different today and goes. */
@@ -278,12 +362,13 @@ function renderPgReview(main) {
       if (g.finder === "glass" || (g.key === "focal" && pg.answers.glass) || (g.key === "lens" && pg.answers.glass)) {
         if (pg.answers.glass) return null;  // (the lens's name says its aperture and range)
       }
+      if (g.key === "time" && pgVal("time") === "day") return { txt: `Daytime, ${a.hour != null ? PGR.clock(a.hour) : PGR.TIMES[a.time].label}`, on: true };
       const vals = g.game ? (a[g.key] || []) : pg.answers[g.key] != null ? [String(pg.answers[g.key])] : [];
       const labels = vals.map((v) => opts.find(([k2]) => String(k2) === String(v))?.[1]?.label).filter(Boolean);
       if (labels.length) return { txt: labels.join(" + "), on: true };
       if (!(g.optional || st0.optional)) return { txt: "Needs an answer", need: true };
       // skipped: say what Pregame assumes instead, where it assumes something
-      return g.key === "rig" ? { txt: "Handheld (assumed)", skip: true } : g.key === "fps" ? { txt: "Video format: Pregame's pick", skip: true } : null;
+      return g.key === "rig" ? { txt: "Handheld (assumed)", skip: true } : g.key === "fps" ? { txt: "Video format: Shot Hero's pick", skip: true } : null;
     }).filter(Boolean);
     if (!parts.length) parts.push({ txt: "Skipped (optional)", skip: true });
     const title = typeof st0.title === "function" ? st0.title(a) : st0.title;
@@ -309,14 +394,14 @@ function renderPgWizard(main) {
   const s = PG_STEPS[pg.step], a = PGR.normalize(pg.answers), last = pg.step === PG_STEPS.length - 1;
   const open = pgFirstOpen(), missing = pgMissing(pg.step), raw = pg.answers;
   const groups = s.groups.map((g) => ({ g, opts: pgVisible(g) })).filter((x) => x.opts);
-  const chosen = (g, k) => g.game ? (a[g.key] || []).includes(k) : raw[g.key] != null && String(raw[g.key]) === String(k);
+  const chosen = (g, k) => g.game ? (a[g.key] || []).includes(k) : raw[g.key] != null && String(pgVal(g.key)) === String(k);
   main.innerHTML = `<div class="pg-wiz">
-    <div class="pg-prog">${PG_STEPS.map((_, k) => `<button class="${k === pg.step ? "on" : k < open ? "done" : ""}" data-step="${k}" ${k > open ? "disabled" : ""} title="${k > open ? "Answer the questions before this one first" : `Question ${k + 1}`}">${k + 1}</button>`).join("")}<span class="faint">Question ${pg.step + 1} of ${PG_STEPS.length}</span></div>
+    <div class="pg-prog"><button class="pg-home-btn" id="pg-home" title="Sideline Shot Hero home">${icon("left")}</button>${PG_STEPS.map((_, k) => `<button class="${k === pg.step ? "on" : k < open ? "done" : ""}" data-step="${k}" ${k > open ? "disabled" : ""} title="${k > open ? "Answer the questions before this one first" : `Question ${k + 1}`}">${k + 1}</button>`).join("")}<span class="faint">Question ${pg.step + 1} of ${PG_STEPS.length}</span></div>
     <h1>${esc(typeof s.title === "function" ? s.title(a) : s.title)}${s.optional ? ` <span class="pg-opt-tag">Optional</span>` : ""}</h1>
     <p class="pg-why">${icon("info")}<span>${pgLinked(s.why)}</span></p>
     ${groups.map(({ g, opts }) => `<div class="pg-group">${g.finderLabel && PGG ? `<h3>${esc(g.finderLabel)}</h3>${pgFinder(g.finder)}` : ""}${g.label ? `<h3>${esc(g.label)}</h3>` : ""}${g.finder && !g.finderLabel && PGG ? pgFinder(g.finder) : ""}
       <div class="pg-opts${opts.length > 4 ? " many" : ""}">${opts.map(([k, o]) => `<button class="pg-opt${chosen(g, k) ? " on" : ""}${o.off ? " off" : ""}" data-key="${g.key}" data-val="${esc(k)}"${g.optional ? ' data-opt="1"' : ""}${o.off ? " disabled" : ""}>
-        ${g.icons?.[k] ? icon(g.icons[k]) : ""}<b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}${pgFromGear(g.key, k) ? `<em class="pg-from">${icon("check")} Your ${esc(pgFromGear(g.key, k))}</em>` : ""}</button>`).join("")}</div></div>`).join("")}
+        ${g.icons?.[k] ? icon(g.icons[k]) : ""}<b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}${pgFromGear(g.key, k) ? `<em class="pg-from">${icon("check")} Your ${esc(pgFromGear(g.key, k))}</em>` : ""}</button>`).join("")}</div>${g.key === "time" && pgVal("time") === "day" ? pgHourPicker() : ""}</div>`).join("")}
     ${a.sport === "basketball" && groups.some(({ g }) => g.key === "time") ? `<p class="faint">Basketball is indoors: the light is the gym's.</p>` : ""}
     <div class="pg-nav"><button class="btn ghost" id="pg-back" ${pg.step === 0 ? "hidden" : ""}>${icon("left")} Back</button>
       <button class="btn ghost" id="pg-clear" title="Clear every answer and start again from question 1">${icon("x")} Clear answers</button><span style="flex:1"></span>
@@ -335,13 +420,29 @@ function renderPgWizard(main) {
       now.has(v) ? now.delete(v) : now.add(v);
       if (now.size) pg.answers[key] = [...now]; else delete pg.answers[key];
     } else if (b.dataset.opt && String(pg.answers[key]) === v) delete pg.answers[key];  // an optional answer: tap again to clear
-    else pg.answers[key] = isNaN(+v) ? v : +v;
+    else if (key === "time" && v === "day") { if (pgVal("time") !== "day" || pg.answers.hour == null) pgSetHour(PG_HOUR[pg.answers.time] ?? 12, pgSun()); }
+    else { pg.answers[key] = isNaN(+v) ? v : +v; if (key === "time") { delete pg.answers.hour; delete pg.answers.sun; } }
     pg.dirty = true;
-    if (groups.length === 1 && !s.optional && pg.back === "review") { pgBackToReview(); return; }
-    if (groups.length === 1 && !s.optional && !last) { pg.step++; renderPgMain(); } else renderPgMain();
+    // one question on the page: go on by itself (but not daytime: the hour and the sky come next, on this page)
+    const done = groups.length === 1 && !s.optional && !(key === "time" && v === "day");
+    if (done && pg.back === "review") { pgBackToReview(); return; }
+    if (done && !last) { pg.step++; renderPgMain(); } else renderPgMain();
   });
   main.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => { pg.step = +b.dataset.step; renderPgMain(); });
+  const hr = $("#pg-hour");
+  if (hr) {
+    hr.oninput = () => { const sun = pg.answers.sun || pgSun(), h = +hr.value; $("#pg-hour-v").textContent = PGR.clock(h); $("#pg-hour-say").textContent = PG_PART[PGR.timeOf(h, sun)]; };
+    hr.onchange = () => { pgSetHour(+hr.value); renderPgMain(); };
+  }
+  $("#pg-here")?.addEventListener("click", () => {
+    if (!navigator.geolocation) return toast("This browser can't share a location", { small: "The time zone's sun times are close enough" });
+    navigator.geolocation.getCurrentPosition((p) => {
+      pg.answers.place = { lat: Math.round(p.coords.latitude * 10) / 10, lon: Math.round(p.coords.longitude * 10) / 10 };  // (about 10 km: enough for the sun)
+      pgSetHour(pg.answers.hour ?? 12, pgSun()); renderPgMain();
+    }, () => toast("No location", { small: "The time zone's sun times are used instead: within about 20 minutes" }), { timeout: 8000, maximumAge: 36e5 });
+  });
   $("#pg-clear").onclick = () => pgStartOver();
+  $("#pg-home").onclick = () => { pg.view = "home"; renderPgMain(); };
   $("#pg-back").onclick = () => { pg.step = Math.max(0, pg.step - 1); renderPgMain(); };
   $("#pg-jump")?.addEventListener("click", () => pgBuild());
   $("#pg-next").onclick = () => missing.length ? null : pg.back === "review" ? pgBackToReview() : last ? pgBuild() : (pg.step++, renderPgMain());
@@ -368,8 +469,11 @@ function pgBuild() {
 function pgLinked(text) {
   let out = "", at = 0;
   for (const m of PGL.termsIn(text)) {
-    out += esc(text.slice(at, m.index)) + `<button class="pg-term" data-term="${m.id}" title="What's this?">${esc(text.slice(m.index, m.index + m.length))}</button>`;
-    at = m.index + m.length;
+    // (punctuation right after a term stays on its line: a button is a break point otherwise)
+    const tail = /^[.,:;!?)]+/.exec(text.slice(m.index + m.length))?.[0] || "";
+    const btn = `<button class="pg-term" data-term="${m.id}" title="What's this?">${esc(text.slice(m.index, m.index + m.length))}</button>`;
+    out += esc(text.slice(at, m.index)) + (tail ? `<span class="pg-nw">${btn}${esc(tail)}</span>` : btn);
+    at = m.index + m.length + tail.length;
   }
   return out + esc(text.slice(at));
 }
@@ -378,13 +482,30 @@ const PG_TIER_LINE = { 1: "The numbers that decide whether the moment comes out 
   3: "What can go wrong in this light, with this kit, and the fix.", 4: "Tick them off as you go: the ticks are saved with the playbook." };
 const PG_LEVEL = { critical: "Critical", warn: "Heads up", tip: "Pro tip" };
 
+/** "Not f/5.6: the zone grows…" as what not to do: the thing in bold, then why. */
+function pgDont(t) {
+  const m = /^Not (.+?): (.+)$/s.exec(t);
+  if (!m) return pgLinked(t.replace(/^Not /, ""));
+  const thing = m[1].replace(/^([a-z])(?!\/)/, (c) => c.toUpperCase());
+  return `<strong>${esc(thing)}.</strong> ${pgLinked(m[2].replace(/^([a-z])/, (c) => c.toUpperCase()))}`;
+}
+
 function renderPgBlueprint(main) {
-  const bp = PGR.build(pg.answers);
-  const notTxt = (t) => t.replace(/^Not ([a-z])(?!\/)/, (_, c) => c.toUpperCase()).replace(/^Not /, "");
+  const bp = PGR.build(pg.answers, pg.mine);
   const open = pg.whyAll ? " open" : "";
-  const card = (x) => `<details class="pg-set"${open}><summary><span class="k">${esc(x.label)}</span><span class="v">${esc(x.value)}</span><i class="pg-chev" data-i="chev"></i></summary>
-    <div class="pg-body"><p>${pgLinked(x.why)}</p>
-    ${x.not || x.ties ? `<div class="pg-teach">${x.not ? `<div class="no"><b>Why not</b><span>${pgLinked(notTxt(x.not))}</span></div>` : ""}${x.ties ? `<div class="ties"><b>Works with</b><span>${pgLinked(x.ties)}</span></div>` : ""}</div>` : ""}</div></details>`;
+  const card = (x) => {
+    const rec = x.rec || x.value, c = x.mine ? PGL.cost(bp, x, x.value) : null, editing = pg.editKey === x.key;
+    const picks = [rec, ...x.choices.filter((v) => v !== rec)];
+    return `<details class="pg-set n-${x.need}${x.mine ? " is-mine" : ""}" data-key="${x.key}"${open || pg.openKey === x.key ? " open" : ""}><summary><span class="k">${esc(x.label)}<em class="pg-need n-${x.need}" title="${esc(PGR.NEEDS[x.need].line)}">${PGR.NEEDS[x.need].label}</em></span><span class="v">${esc(x.value)}${x.mine ? `<b class="pg-yours">Yours</b>` : ""}</span><i class="pg-chev" data-i="chev"></i></summary>
+    <div class="pg-body">
+    ${x.mine ? `<div class="pg-mine lv-${c.level}"><div class="pg-vs"><span><small>Yours</small><b>${esc(x.value)}</b></span><span><small>Shot Hero recommends</small><b>${esc(rec)}</b></span></div><p>${icon(c.level === "ok" ? "check" : "info")}<span>${pgLinked(c.text)}</span></p><button class="pg-link" data-reset="${x.key}">Use ours instead</button></div>` : ""}
+    <p>${x.mine ? `<b>Why we recommend ${esc(rec)}:</b> ` : ""}${pgLinked(x.why)}</p>
+    ${x.not || x.ties ? `<div class="pg-teach"><div class="do"><b>${icon("check")} How to shoot it</b><span><strong>${esc(rec)}.</strong> ${x.ties ? pgLinked(x.ties) : ""}</span></div>${x.not ? `<div class="no"><b>${icon("x")} What not to do</b><span>${pgDont(x.not)}</span></div>` : ""}</div>` : ""}
+    <div class="pg-edit">${editing ? `<p class="pg-edit-h">Your ${esc(x.label.replace(/ \(.*\)$/, "").toLowerCase())}</p>
+      ${picks.length > 1 ? `<div class="pg-choices">${picks.map((v) => `<button data-pick="${x.key}" data-v="${esc(v)}" class="${v === x.value ? "on" : ""}">${esc(v)}${v === rec ? "<small>Recommended</small>" : ""}</button>`).join("")}</div>` : ""}
+      <form class="pg-own" data-own="${x.key}"><input maxlength="120" placeholder="${picks.length > 1 ? "Or type your own" : "Type your own setting"}" value="${x.mine && !x.choices.includes(x.value) ? esc(x.value) : ""}" aria-label="Your own ${esc(x.label)}"><button class="btn sm">Save mine</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button></form>`
+      : `<button class="btn ghost sm" data-change="${x.key}">${icon("edit")} ${x.mine ? "Change yours" : "Change it"}</button>`}</div></div></details>`;
+  };
   const alert = (x) => `<details class="pg-alert is-${x.level}"${open || (x.level === "critical" ? " open" : "")}><summary><span class="lv">${PG_LEVEL[x.level]}</span><b>${esc(x.title)}</b><i class="pg-chev" data-i="chev"></i></summary><div class="pg-body"><p>${pgLinked(x.text)}</p></div></details>`;
   const head = (n, title, line, badge, cls = "") => `<header class="pg-th"><span class="n ${cls}">${n}</span><div><h2>${esc(title)}</h2><p>${esc(line)}</p></div>${badge ? `<em>${esc(badge)}</em>` : ""}</header>`;
   const tierHtml = bp.tiers.map((t) => `<section class="pg-tier t${t.id}">${head(t.id, t.title, PG_TIER_LINE[t.id] || "", t.badge)}
@@ -403,7 +524,9 @@ function renderPgBlueprint(main) {
           <div id="pf-det">${PregameField.detail(field, field.spots.find((x) => x.id === sel), esc)}</div></div></div></section>`);
   }
   const tiers = tierHtml.join("");
+  const ex = pg.example && !pg.dirty;
   main.innerHTML = `<div class="pg-bp">
+    ${ex ? `<div class="pg-exbar">${icon("star")}<span><b>This is an example:</b> youth soccer under the lights, a full-frame body and a 70-200mm f/2.8. Yours is worked out for your game and your gear.</span><button class="btn primary" id="pg-exgo">Make mine ${icon("right")}</button></div>` : ""}
     <header class="pg-head">
       <div class="pg-title"><input id="pg-name" value="${esc(pg.name || bp.name)}" spellcheck="false" aria-label="Playbook name" title="Rename it: suggested as Sport_Mode_Time_Weather_Date">
         <p>${esc(bp.summary)}</p></div>
@@ -412,13 +535,14 @@ function renderPgBlueprint(main) {
         <button class="btn ghost" id="pg-edit">${icon("left")} Edit answers</button>
         <div class="menu-wrap"><button class="btn ghost" id="pg-exp" aria-haspopup="menu">${icon("export")} Export <i data-i="chev"></i></button>
           <div class="menu" id="pg-exp-menu" role="menu" hidden>
-            <button role="menuitem" data-x="photos">Add to Photos<small>Phone-screen pictures in a Pregame album: iCloud Photos puts them on your iPhone</small></button>
+            <button role="menuitem" data-x="photos">Add to Photos<small>Phone-screen pictures in a Shot Hero album: iCloud Photos puts them on your iPhone</small></button>
             <button role="menuitem" data-x="airdrop">AirDrop to iPhone<small>As pictures, so they land in Photos. Unlock the phone first so it shows up fast</small></button>
             <button role="menuitem" data-x="pdf">Save the cheat sheet PDF<small>Any phone opens it: text or email it</small></button>
             <button role="menuitem" data-x="sheet">Open the cheat sheet in the browser<small>To print it</small></button>
-            <button role="menuitem" data-x="md">Markdown and JSON<small>Into ~/Documents/Pregame</small></button></div></div>
+            <button role="menuitem" data-x="md">Markdown and JSON<small>Into ~/Documents/Sideline Shot Hero</small></button></div></div>
         <button class="btn primary" id="pg-save">${icon("save")} ${pg.id && !pg.dirty ? "Saved" : "Save"}</button></div></header>
-    <div class="pg-big">${bp.big.map((b) => `<div><small>${esc(b.k)}</small><b>${esc(b.v)}</b></div>`).join("")}</div>
+    <div class="pg-big">${bp.big.map((b) => `<div class="${b.mine ? "mine" : ""}"><small>${esc(b.k)}${b.mine ? ` <em>Yours</em>` : ""}</small><b>${esc(b.v)}</b>${b.mine ? `<span>We recommend ${esc(b.rec)}</span>` : ""}</div>`).join("")}</div>
+    ${bp.mine ? `<div class="pg-minebar">${icon("edit")}<span><b>${bp.mine} setting${bp.mine === 1 ? " is" : "s are"} yours.</b> Each one shows ours next to it, and what it costs.</span><button class="pg-link" id="pg-reset-all">Back to all of ours</button></div>` : ""}
     <div class="pg-bar"><p class="pg-hint">${icon("info")} Tap a setting to see why it was chosen. Tap a <span class="pg-term-eg">yellow term</span> for its meaning with your numbers.</p>
       <label class="pg-switch"><input type="checkbox" id="pg-whyall" ${pg.whyAll ? "checked" : ""}><span></span> Show every why</label></div>
     ${tiers}
@@ -456,23 +580,54 @@ function renderPgBlueprint(main) {
   $("#pg-whyall").onchange = (e) => { pg.whyAll = e.target.checked; main.querySelectorAll("details.pg-set, details.pg-alert").forEach((d) => { d.open = pg.whyAll || d.classList.contains("is-critical"); }); };
   $("#pg-over").onclick = () => pgStartOver("Started over");
   $("#pg-edit").onclick = () => { pg.view = "review"; renderPgMain(); };
+  $("#pg-exgo")?.addEventListener("click", () => pgStart());
   $("#pg-save").onclick = pgSave;
   $("#pg-name").oninput = (e) => { pg.name = e.target.value; pg.nameEdited = true; pg.dirty = true; $("#pg-save").innerHTML = `${icon("save")} Save`; paintIcons($("#pg-save")); };
   $("#pg-exp").onclick = (e) => { e.stopPropagation(); $("#pg-exp-menu").hidden = !$("#pg-exp-menu").hidden; };
   main.querySelectorAll("[data-x]").forEach((b) => b.onclick = () => { $("#pg-exp-menu").hidden = true; pgExport(bp, b.dataset.x); });
   main.querySelectorAll("[data-c]").forEach((c) => c.onchange = () => {
     pg.checked[c.dataset.c] = c.checked;
-    if (pg.id && !pg.dirty) api("/api/pregame/playbooks", { playbook: { id: pg.id, name: pg.name, answers: pg.answers, checked: pg.checked, saved: new Date().toISOString() } }, { quiet: true });
+    if (pg.id && !pg.dirty) api("/api/pregame/playbooks", { playbook: { id: pg.id, name: pg.name, answers: pg.answers, checked: pg.checked, mine: pg.mine, saved: new Date().toISOString() } }, { quiet: true });
   });
   $("#pg-eval").onclick = () => { st.mode = "check"; render(); };
   $("#pg-game")?.addEventListener("click", () => { pg.view = "wizard"; pg.step = PG_STEPS.findIndex((x) => x.optional); renderPgMain(); });
+  main.querySelectorAll("[data-change]").forEach((b) => b.onclick = () => { pg.editKey = b.dataset.change; pg.openKey = pg.editKey; pgKeepScroll(); });
+  main.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => pgSetMine(bp, b.dataset.pick, b.dataset.v));
+  main.querySelectorAll("[data-reset]").forEach((b) => b.onclick = () => pgSetMine(bp, b.dataset.reset, null));
+  main.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => { pg.editKey = null; pgKeepScroll(); });
+  main.querySelectorAll("[data-own]").forEach((f) => f.onsubmit = (e) => { e.preventDefault(); const v = f.querySelector("input").value.trim(); if (v) pgSetMine(bp, f.dataset.own, v); });
+  main.querySelector("[data-own] input")?.focus({ preventScroll: true });
+  $("#pg-reset-all")?.addEventListener("click", () => {
+    const was = pg.mine; pg.mine = {}; pgMineSaved(); pgKeepScroll();
+    toast("Back to all of Shot Hero's settings", { action: { label: "Undo", run: () => { pg.mine = was; pgMineSaved(); pgKeepScroll(); } } });
+  });
+// Your own settings: one value per setting key, on top of the recommendation; saved with the playbook ---------------
   pgWireTriangle(bp);
   pgWireQuiz(bp);
 }
 
+function pgSetMine(bp, key, value) {
+  const x = bp.tiers.flatMap((t) => t.items || []).find((y) => y.key === key);
+  if (!x) return;
+  const rec = x.rec || x.value;
+  if (value == null || value === rec) delete pg.mine[key]; else pg.mine[key] = value;
+  pg.editKey = null; pg.openKey = key;
+  pgMineSaved();
+  pgKeepScroll();
+  const after = PGR.build(pg.answers, pg.mine).tiers.flatMap((t) => t.items || []).find((y) => y.key === key);
+  if (!after.mine) toast(`${x.label}: back to ours`, { small: rec });
+  else { const c = PGL.cost(PGR.build(pg.answers, pg.mine), after, after.value); toast(`Yours: ${after.value}`, { bad: c.level === "bad", small: c.text + (pg.id ? "" : " Save the playbook to keep it.") }); }
+}
+/** A saved playbook keeps your settings as you change them; an unsaved one waits for Save. */
+function pgMineSaved() {
+  if (pg.id && !pg.dirty) api("/api/pregame/playbooks", { playbook: { id: pg.id, name: pg.name, answers: pg.answers, checked: pg.checked, mine: pg.mine, saved: new Date().toISOString() } }, { quiet: true });
+  else pg.dirty = true;
+}
+function pgKeepScroll() { const m = $("#pg-main"), y = m.scrollTop; renderPgMain(); m.scrollTop = y; }
+
 async function pgExport(bp, how) {
   const name = ($("#pg-name")?.value || "").trim() || bp.name;
-  const files = how === "md" ? { md: PGR.markdown(bp, name, pg.checked), json: JSON.stringify({ name, answers: pg.answers, checked: pg.checked, blueprint: bp }, null, 2) }
+  const files = how === "md" ? { md: PGR.markdown(bp, name, pg.checked), json: JSON.stringify({ name, answers: pg.answers, checked: pg.checked, mine: pg.mine, blueprint: bp }, null, 2) }
     : { html: PGR.cheatSheet(bp, name, pg.checked) };
   const wait = how === "md" || how === "sheet" ? null : toast(how === "pdf" ? "Making the PDF" : "Making the pictures", { sticky: true, spin: true });
   let r;
@@ -482,7 +637,7 @@ async function pgExport(bp, how) {
   } finally { wait?.close(); }
   const n = r.files.pictures?.length || 0, pics = `${n} picture${n === 1 ? "" : "s"}`;
   const say = {
-    photos: [`Added to Photos: ${pics} in the Pregame album`, "On the iPhone: Photos > Albums > Pregame, once iCloud Photos syncs (usually under a minute). Swipe through them like pages."],
+    photos: [`Added to Photos: ${pics} in the Shot Hero album`, "On the iPhone: Photos > Albums > Shot Hero, once iCloud Photos syncs (usually under a minute). Swipe through them like pages."],
     airdrop: ["AirDrop is open: pick your iPhone", `${pics}, one phone screen each: the iPhone saves them straight into Photos`],
     pdf: ["PDF saved", "Shown in Finder: text it, email it, or drop it in any phone's files"],
     sheet: ["Cheat sheet opened in your browser", r.folder], md: ["Exported", r.folder] }[how];
@@ -536,7 +691,7 @@ function pgStops(x, iso = false) {
 function pgQuiz(bp) {
   const qs = PGL.quiz(bp);
   if (!qs.length) return "";
-  return `<section class="pg-quiz"><h2>${icon("check")} Test yourself <small class="faint">three questions from this blueprint</small></h2>
+  return `<section class="pg-quiz"><h2>${icon("check")} Test yourself <small class="faint">ten questions from this blueprint</small></h2>
     ${qs.map((q, k) => { const a = pg.quiz[k]; return `<div class="pg-q"><p><b>${k + 1}.</b> ${pgLinked(q.q)}</p>
       <div class="pg-qopts">${q.options.map((o, j) => `<button data-q="${k}" data-a="${j}" class="${a == null ? "" : j === q.answer ? "right" : j === a ? "wrong" : "dim"}" ${a != null ? "disabled" : ""}>${esc(o)}</button>`).join("")}</div>
       ${a != null ? `<p class="pg-qwhy ${a === q.answer ? "right" : "wrong"}">${a === q.answer ? "Right. " : "Not quite. "}${pgLinked(q.why)}</p>` : ""}</div>`; }).join("")}

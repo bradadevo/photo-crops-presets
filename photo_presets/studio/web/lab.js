@@ -26,7 +26,7 @@ function labScenarios(m, preset) {
     { id: "overcast", label: "Overcast", short: "Overcast", ev: 12.5 }, { id: "dusk", label: "Dusk, before the lights", short: "Dusk", ev: 10 },
     { id: "gym", label: "Gym", short: "Gym", ev: 7.5 }, { id: "stadium", label: "Field lights at night", short: "Lights", ev: 6.5 }];
   s.unshift({ id: "own", label: "This photo's own light", short: "As shot", ev: m.ev, own: true });
-  if (preset?.ev != null) s.unshift({ id: "pregame", label: "Your Pregame light", short: "Pregame", ev: preset.ev, own: true });
+  if (preset?.ev != null) s.unshift({ id: "pregame", label: "Your Shot Hero light", short: "Shot Hero", ev: preset.ev, own: true });
   return s;
 }
 const labNear = (list, x) => list.reduce((a, b) => Math.abs(Math.log2(b / x)) < Math.abs(Math.log2(a / x)) ? b : a);
