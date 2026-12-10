@@ -2423,3 +2423,4 @@ details.pg-set.is-mine { border-color: rgba(52, 211, 153, .45); }
 .pg-hour-ends { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--pg-dim); margin-top: 4px; }
 .pg-hour-ends span { display: inline-flex; align-items: center; gap: 4px; } .pg-hour-ends svg { width: 12px; height: 12px; color: var(--amber); }
 .pg-hour .faint { margin: 10px 0 0; font-size: 12px; }
+.pgh-tag-line { margin: -6px 0 14px; font: 700 20px/1.3 var(--font-tech); color: #f8fafc; letter-spacing: .01em; }

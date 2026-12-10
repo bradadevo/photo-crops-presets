@@ -316,7 +316,8 @@ function renderPgHome(main) {
     <section class="pgh-hero">
       <div class="pgh-copy">
         <p class="pgh-eye">${icon("star")} Sideline Shot Hero · before the game</p>
-        <h1>Walk in with your camera <span>already dialed.</span></h1>
+        <h1>Pregame: <span>dial in your camera.</span></h1>
+        <p class="pgh-tag-line">Go from zero to hero on game day.</p>
         <p class="pgh-lede">Seven quick questions about the game. Back comes every camera setting, where to stand, and what to do if photos come out dark, blurry or banded. Explained in plain words, with your numbers.</p>
         <div class="pgh-cta">
           <button class="btn primary pgh-go" id="pgh-go">Build my Gameday Blueprint ${icon("right")}</button>
