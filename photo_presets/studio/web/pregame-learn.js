@@ -242,6 +242,43 @@ const PregameLearn = (() => {
     return pick.slice(0, 10);
   }
 
-  return { TERMS, termsIn, explain, trade, quiz };
+  // What your own value costs, against ours: {level: ok | warn | bad, text}. With this game's numbers where there are any.
+  function cost(bp, x, value) {
+    const s = st(bp), v = vd(bp), lights = bp.light.where !== "sun" || bp.inputs.time === "6pm";
+    const low = String(value).toLowerCase();
+    const must = x.need === "must", rec = x.rec || x.value;
+    const sec = /1\/(\d+)/.exec(value), fnum = /f\/([\d.]+)/.exec(value), big = /(\d[\d,]{2,})(?!.*\d)/.exec(value);
+    if (x.key === "shutter-speed-floor" && sec && s) {
+      // (against this game's floor, which already allows for the players' age and the shot you want)
+      const t = 1 / +sec[1], y = trade(bp, t, s.n), ok = t <= s.t * 1.01, soft = t <= s.t * 2.1;
+      const blur = ok ? "freezes the action" : soft ? "slight blur on hands, feet and the ball" : "visible motion blur on a sprinting player";
+      return { level: !soft ? "bad" : !ok || !y.grainOk ? "warn" : "ok",
+        text: `At ${R.sh(t)}: ${blur}${ok ? "" : ` (this game needs ${R.sh(s.t)} to freeze it)`}, and ISO ${y.isoText.replace("ISO ", "")} at ${R.fn(s.n)} (${y.grain}).` };
+    }
+    if (x.key === "aperture" && fnum && s) {
+      const n = +fnum[1], y = trade(bp, s.t, n);
+      return { level: y.grainOk ? "ok" : "warn", text: `At ${R.fn(n)}: ISO ${y.isoText.replace("ISO ", "")} (${y.grain}), and a sharp zone of ${y.zone} at ${s.d} m.` };
+    }
+    if (x.key === "shutter-180-rule" && sec && v) {
+      const d = +sec[1];
+      if (lights && 120 % d !== 0) return { level: "bad", text: `${value} isn't in step with LEDs on 60 Hz power: expect dark bands rolling through the frame. 1/60 or 1/120 are safe.` };
+      if (d > v.fps * 2 * 2.1) return { level: "warn", text: `${value} is far faster than 1/${v.fps * 2} (the 180° rule): motion looks choppy, like a strobe.` };
+      return { level: "ok", text: `${value}: ${d < v.fps * 2 ? "softer, smoother motion blur" : "close to the 180° rule"}.` };
+    }
+    if (x.key === "nd-filter" && lights && !/^off|none/.test(low)) return { level: "bad", text: "No ND under lights: it throws away light you don't have, so ISO climbs and grain follows." };
+    if (x.key === "focus-mode" && /af-s|single|manual/.test(low)) return { level: "bad", text: "A player moving toward you leaves the focus distance in under a second: expect soft shots. Continuous AF follows them." };
+    if ((x.key === "auto-iso-guardrails" || x.key === "iso") && big && s) {
+      const iso = +big[1].replace(/,/g, ""), need = lights ? Math.max(s.iso, s.isoEnd || 0) : s.iso;
+      if (iso < need * 0.7) return { level: "warn", text: `Tonight needs about ISO ${R.isoTxt(need).replace("ISO ", "")}: at ${iso.toLocaleString("en-US")} the photos come out darker (or the shutter slows) when the light drops.` };
+      if (iso > s.comfy * 1.5) return { level: "warn", text: `Past about ISO ${s.comfy.toLocaleString("en-US")} the grain gets heavy: a denoiser helps.` };
+      return { level: "ok", text: "Enough headroom for this game's light." };
+    }
+    if (x.key === "frame-rate" && /\b(24|30)p/.test(low)) return { level: "warn", text: "No slow motion, and fast play judders on pans. Fine for interviews and the crowd." };
+    if (x.key === "frame-rate" && /120p/.test(low)) return { level: "warn", text: "A stop less light than 60p, and bigger files: usually overkill for a highlight reel." };
+    return must ? { level: "warn", text: `A Must: Shot Hero recommends ${rec} for this game. ${x.not ? x.not.replace(/^Not [^:]+: /, "").replace(/^./, (c) => c.toUpperCase()) : ""}`.trim() }
+      : { level: "ok", text: x.need === "style" ? "Your call: set it the way you like." : `Shot Hero recommends ${rec}; yours is saved.` };
+  }
+
+  return { TERMS, termsIn, explain, trade, quiz, cost };
 })();
 if (typeof module !== "undefined") module.exports = PregameLearn;

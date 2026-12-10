@@ -167,7 +167,7 @@ const PregameRules = (() => {
   const shF = (fps, vs = true) => fps < 60 ? "1/60s" : vs === false ? (fps >= 120 ? "1/125s (no exact 1/120 on this body)" : "1/60s (this body has no 1/120)")
     : vs === null ? "1/120s with Variable Shutter (if your menu has it; else 1/60s)" : "1/120s (variable shutter)";
   const fn = (n) => `f/${n}`;
-  const isoTxt = (i) => `ISO ${near(ISOS, i).toLocaleString("en-US")}`;
+  const isoTxt = (i) => `ISO ${String(near(ISOS, i)).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
   const ev = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x).toFixed(1) + " EV";
   const cm = (m) => m < 1 ? `${Math.round(m * 100)} cm` : `${m.toFixed(1)} m`;
 
@@ -187,7 +187,14 @@ const PregameRules = (() => {
     const G0 = gearOf(i);
     if (G0.b) i.sensor = G0.b.sensor;
     if (G0.l) { i.aperture = G0.l.n[1]; i.focal = G0.l.f[1]; i.focalMin = G0.l.f[0]; i.lens = G0.l.cov; } else delete i.focalMin;
-    if (!SPORTS[i.sport].outdoor) { i.time = "indoor"; i.sky = "lights"; }
+    // an exact kick-off hour (daytime only, between sunrise and sunset): it picks the light's bucket, and the light itself
+    const sun = i.sun && Number.isFinite(+i.sun.rise) && Number.isFinite(+i.sun.set) && +i.sun.set > +i.sun.rise ? { rise: +i.sun.rise, set: +i.sun.set } : null;
+    if (i.hour != null && Number.isFinite(+i.hour) && i.time !== "night" && i.time !== "indoor") {
+      i.sun = sun || { rise: 6.5, set: 19.5 };
+      i.hour = Math.min(i.sun.set, Math.max(i.sun.rise, +i.hour));
+      i.time = timeOf(i.hour, i.sun);
+    } else { delete i.hour; delete i.sun; }
+    if (!SPORTS[i.sport].outdoor) { i.time = "indoor"; i.sky = "lights"; delete i.hour; delete i.sun; }
     else if (i.time === "indoor") i.time = "night";
     if (i.time === "night") i.sky = "lights";
     else if (i.sky === "lights" && i.time !== "6pm") i.sky = "clear";
@@ -203,11 +210,45 @@ const PregameRules = (() => {
     return i;
   }
 
+  /** Which part of the day an hour falls in (the buckets the rules are written for), from sunrise and sunset. */
+  function timeOf(hour, sun) {
+    const noon = (sun.rise + sun.set) / 2;
+    if (hour >= sun.set - 1.5) return "6pm";             // golden hour, then dusk and the lights
+    if (hour - sun.rise < 3) return "8am";               // low morning sun
+    if (Math.abs(hour - noon) <= 2.25) return "noon";    // the sun high overhead
+    return hour > noon ? "4pm" : "8am";
+  }
+  /** The daylight at an exact hour, in EV at ISO 100: from how far the sun is from the horizon (the same scale as EV). */
+  function evAt(i) {
+    const d = Math.min(i.hour - i.sun.rise, i.sun.set - i.hour), steps = [[0, 11.5], [1, 12.5], [2, 13.5], [3, 14], [4.5, 14.6], [6, 15]];
+    let ev = 15;
+    for (let k = 1; k < steps.length; k++) if (d <= steps[k][0]) { const [a, x] = steps[k - 1], [b, y] = steps[k]; ev = x + (y - x) * (Math.max(0, d) - a) / (b - a); break; }
+    return Math.round((ev - { clear: 0, mixed: 1, overcast: 2 }[i.sky]) * 2) / 2;
+  }
+  /** "4:30 PM" from 16.5 */
+  function clock(h) {
+    const m = Math.round(h * 60), hh = Math.floor(m / 60) % 24, mm = m % 60;
+    return `${(hh + 11) % 12 + 1}:${String(mm).padStart(2, "0")} ${hh < 12 ? "AM" : "PM"}`;
+  }
+  const timeLabel = (i) => i.hour != null ? clock(i.hour) : TIMES[i.time].label;
+  const timeTag = (i) => i.hour != null ? clock(i.hour).replace(":", "-").replace(" ", "") : TIMES[i.time].tag;
+  /** Sunrise and sunset (local clock hours) for a date and place: the NOAA approximation, good to a few minutes. */
+  function sunTimes(date, lat, lon, tzHours) {
+    const rad = Math.PI / 180, day = Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), 0, 0)) / 864e5);
+    const g = 2 * Math.PI / 365 * (day - 1);
+    const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+    const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+    const c = (Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(decl))) - Math.tan(lat * rad) * Math.tan(decl);
+    const ha = Math.acos(Math.min(1, Math.max(-1, c))) / rad;
+    const noon = (720 - 4 * lon - eqt) / 60 + tzHours;
+    return { rise: Math.round((noon - ha / 15) * 4) / 4, set: Math.round((noon + ha / 15) * 4) / 4 };
+  }
+
   /** The light at the start of the game, and at the end (they differ only through the 6 PM transition). */
   function light(i) {
     if (i.time === "indoor") return { start: LIGHTS_EV.gym, end: LIGHTS_EV.gym, where: "gym" };
     if (i.time === "night") return { start: LIGHTS_EV.stadium, end: LIGHTS_EV.stadium, where: "stadium" };
-    const start = EV[i.sky][i.time];
+    const start = i.hour != null ? evAt(i) : EV[i.sky][i.time];
     return { start, end: i.time === "6pm" ? LIGHTS_EV.stadium : start, where: "sun" };
   }
 
@@ -216,7 +257,7 @@ const PregameRules = (() => {
     const d = date || new Date().toISOString().slice(0, 10);
     const sport = { soccer: "Soccer", baseball: "Baseball", track: "Track", football: "Football", basketball: "Basketball" }[i.sport];
     const weather = i.time === "indoor" || i.time === "night" ? "Lights" : SKIES[i.sky].tag;
-    return [sport, MODES[i.mode].short, TIMES[i.time].tag, weather, d].join("_");
+    return [sport, MODES[i.mode].short, timeTag(i), weather, d].join("_");
   }
 
   // Read the lights: a 30-second check at the field, and what to change for how good they turn out to be ----------
@@ -428,7 +469,7 @@ const PregameRules = (() => {
   }
 
   // The blueprint ----------------------------------------------------------------------------------
-  function build(answers) {
+  function build(answers, mine = null) {
     const i = normalize(answers);
     // the optional answers, filled in (and remembered as assumed); an APS-C lens puts a full-frame body in crop mode
     i.assumed = { rig: !i.rig, lens: !i.lens };
@@ -552,8 +593,69 @@ const PregameRules = (() => {
     // Tier 4: readiness
     tiers.push({ id: 4, title: "Day-before & warmup", badge: "Checklist", checklist: checklist(i, S, V) });
 
-    return { inputs: i, name: name(i), big, tiers, light: L, numbers: { stills: S, video: V }, summary: summary(i, L), ideal: ideal(i, L, S, V),
-      lights: lightsCheck(i, L, S, V), fixes: troubleshoot(i, L, S, V) };
+    for (const t of tiers) for (const x of t.items || []) if (!x.level) Object.assign(x, { key: keyOf(x.label), need: NEED[x.label] || "should", choices: choices(x.label, i).map((c) => same(c, x.value) ? x.value : c) });
+    return applyMine({ inputs: i, name: name(i), big, tiers, light: L, numbers: { stills: S, video: V }, summary: summary(i, L), ideal: ideal(i, L, S, V),
+      lights: lightsCheck(i, L, S, V), fixes: troubleshoot(i, L, S, V) }, mine);
+  }
+
+  // Your settings: how much each one matters, what it can be changed to, and the user's own values on top ----------
+  // Must: miss it and you lose the shot. Should: better photos, but you'll survive. Your call: taste.
+  const NEEDS = { must: { label: "Must", line: "Miss it and you lose the shot" }, should: { label: "Should", line: "Better photos: worth setting" },
+    style: { label: "Your call", line: "Taste: set it how you like" } };
+  const NEED = { "Shutter speed (floor)": "must", Aperture: "must", ISO: "must", "Auto ISO guardrails": "must", "Frame rate": "must",
+    "Shutter (180° rule)": "must", "ND filter": "must", "Focus mode": "must", "Focus area": "must", "Shutter type": "must",
+    "Exposure compensation": "should", "Picture profile": "should", Stabilization: "should", "Subject recognition": "should",
+    "AF tracking sensitivity": "should", "Drive mode": "should", "AF transition speed / subject shift": "should", "Gimbal mode": "should",
+    "Gimbal and focus": "should", "Mode dial split (recall slots 1 / 2 / 3)": "style", "Back-button focus": "style" };
+  const keyOf = (label) => label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const num = (x) => String(x).replace(/\B(?=(\d{3})+(?!\d))/g, ",");  // (12800 → "12,800": much faster than toLocaleString, built hundreds of times a blueprint)
+  // the same setting, written two ways ("f/2.8" and "f/2.8 (wide open)", "1/500s" and "1/500s or faster")
+  const bare = (v) => String(v).toLowerCase().replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+or faster\b/, "").replace(/\s+/g, " ").trim();
+  const same = (a, b) => bare(a) === bare(b);
+  /** The values a setting can be changed to (anything else can be typed). */
+  function choices(label, i) {
+    const video = i.mode === "video", lit = i.time === "night" || i.time === "indoor" || i.time === "6pm";
+    return ({
+      "Shutter speed (floor)": SHUTTERS.filter((d) => d >= 125).map((d) => `1/${d}s or faster`),
+      Aperture: STOPS.filter((n) => n >= i.aperture - 0.01 && n <= 11).map(fn),
+      ISO: ISOS.filter((x) => x <= 25600).map((x) => `ISO ${num(x)}`),
+      "Auto ISO guardrails": [3200, 6400, 12800, 25600, 51200].map((x) => `M mode with Auto ISO: min 100, max ${num(x)}`),
+      "Exposure compensation": ["-1.0 EV", "-0.7 EV", "-0.3 EV", "0 EV", "+0.3 EV", "+0.7 EV", "+1.0 EV"],
+      "Frame rate": ["4K 24p", "4K 30p", "4K 60p", "4K 120p", "1080p 30p", "1080p 60p", "1080p 120p"],
+      // under lights, only shutters in step with 60 Hz LEDs (1/125 rolls bands): anything else can still be typed, and is warned about
+      "Shutter (180° rule)": lit ? ["1/60s", "1/120s"] : ["1/50s", "1/60s", "1/100s", "1/120s", "1/125s", "1/250s", "1/500s"],
+      "ND filter": ["Off", "1 stop (ND2)", "2 stops (ND4)", "3 stops (ND8)", "4 stops (ND16)", "5 stops (ND32)", "6 stops (ND64)"],
+      "Picture profile": ["Standard", "Neutral", "HLG", "Log profile"],
+      "Focus mode": video ? ["Continuous AF", "Manual focus"] : ["AF-C (continuous)", "AF-S (single)", "Manual focus"],
+      "Focus area": ["Tracking: Expanded Flexible Spot", "Tracking: Flexible Spot", "Tracking: Zone", "Tracking: Wide", "Zone", "Wide", "Center"],
+      "Subject recognition": ["Human · Eye priority (Auto eye)", "Human · Face only", "Off"],
+      "AF tracking sensitivity": ["1 (Locked On)", "2 (Locked On)", "3 (Standard)", "4 (Responsive)", "5 (Responsive)"],
+      "Drive mode": ["Hi+", "Hi", "Mid", "Lo", "Single shot"],
+      "Shutter type": ["Mechanical (anti-flicker on)", "Electronic (anti-flicker on)", "Auto"],
+    })[label] || [];
+  }
+  // the big numbers at the top, and the setting each one comes from
+  const BIG_FROM = { Shutter: ["shutter-speed-floor", "shutter-180-rule"], Aperture: ["aperture"], ISO: ["iso", "auto-iso-guardrails"],
+    "Frame rate": ["frame-rate"], ND: ["nd-filter"] };
+  /** The user's own values ({key: value}) on top of the recommendation: each changed setting keeps ours as rec. */
+  function applyMine(bp, mine) {
+    bp.mine = 0;
+    if (!mine) return bp;
+    const byKey = {};
+    for (const t of bp.tiers) for (const x of t.items || []) {
+      if (!x.key) continue;
+      byKey[x.key] = x;
+      const v = typeof mine[x.key] === "string" ? mine[x.key].trim().slice(0, 120) : "";
+      if (v && !same(v, x.value)) { x.rec = x.value; x.value = v; x.mine = true; bp.mine++; }
+    }
+    const short = { Shutter: /1\/\d+s/, Aperture: /f\/[\d.]+/, ISO: /\d[\d,]*(?!.*\d)/ };
+    for (const b of bp.big) {
+      const x = (BIG_FROM[b.k] || []).map((k) => byKey[k]).find((y) => y?.mine);
+      if (!x) continue;
+      const m = short[b.k]?.exec(x.value);
+      b.rec = b.v; b.v = m ? m[0] : x.value; b.mine = true;
+    }
+    return bp;
   }
 
   // How to shoot it (the setting, and how it leans on the others) and what not to do: one line each, with this game's numbers ----
@@ -699,14 +801,14 @@ const PregameRules = (() => {
   function lightName(i, L) {
     if (L.where === "gym") return "a typical gym (EV 7–8)";
     if (L.where === "stadium") return "typical field lights (EV 6–7; a lit high-school stadium is often a stop brighter)";
-    return `${SKIES[i.sky].label.toLowerCase()} at ${TIMES[i.time].label} (EV ${L.start})`;
+    return `${SKIES[i.sky].label.toLowerCase()} at ${timeLabel(i)} (EV ${L.start})`;
   }
 
   function summary(i, L) {
     const s = SPORTS[i.sport];
     const G = GAME[i.sport], extra = ["spot", "goal", "age"].filter((k) => i[k]).map((k) => i[k].map((v) => G[k][v].label).join(" + "));
     const body = (i.body || i.sensor) === "ff" ? "Full-Frame" : "APS-C", gb = gearOf(i).b;
-    return `${s.label} · ${MODES[i.mode].label} · ${gb ? gb.name : `${body} Hybrid Body`}${i.crop ? " with an APS-C lens (crop mode)" : ""} · ${gearOf(i).l ? gearOf(i).l.name : `${apLabel(i)} at ${i.focal}mm`} · ${FRAMING[i.framing].label} · ${TIMES[i.time].label}${L.where === "sun" ? `, ${SKIES[i.sky].label.toLowerCase()}` : ""} · ${FILTERS[i.filter].label}${i.mode !== "stills" ? ` · ${RIGS[i.rig || "handheld"].label}${i.assumed?.rig ? " (assumed)" : ""}` : ""} · ${LEVELS[i.level].label}${extra.length ? " · " + extra.join(" · ") : ""}`;
+    return `${s.label} · ${MODES[i.mode].label} · ${gb ? gb.name : `${body} Hybrid Body`}${i.crop ? " with an APS-C lens (crop mode)" : ""} · ${gearOf(i).l ? gearOf(i).l.name : `${apLabel(i)} at ${i.focal}mm`} · ${FRAMING[i.framing].label} · ${timeLabel(i)}${L.where === "sun" ? `, ${SKIES[i.sky].label.toLowerCase()}` : ""} · ${FILTERS[i.filter].label}${i.mode !== "stills" ? ` · ${RIGS[i.rig || "handheld"].label}${i.assumed?.rig ? " (assumed)" : ""}` : ""} · ${LEVELS[i.level].label}${extra.length ? " · " + extra.join(" · ") : ""}`;
   }
 
   function hybridSplit(i, S, V, L) {
@@ -863,8 +965,9 @@ const PregameRules = (() => {
     for (const t of bp.tiers) {
       lines.push(`## Tier ${t.id}: ${t.title} (${t.badge})`, "");
       for (const x of t.items || []) {
-        lines.push(x.level ? `- **${x.level === "critical" ? "CRITICAL" : x.level === "warn" ? "Warning" : "Tip"}: ${x.title}.** ${x.text}` : `- **${x.label}: ${x.value}.** ${x.why}`);
-        if (x.ties) lines.push(`  - _How to shoot it:_ ${x.value}. ${x.ties}`);
+        lines.push(x.level ? `- **${x.level === "critical" ? "CRITICAL" : x.level === "warn" ? "Warning" : "Tip"}: ${x.title}.** ${x.text}`
+          : `- **${x.label}: ${x.value}${x.mine ? ` (yours; Shot Hero recommends ${x.rec})` : ""}.** _${NEEDS[x.need].label}._ ${x.why}`);
+        if (x.ties) lines.push(`  - _How to shoot it:_ ${x.rec || x.value}. ${x.ties}`);
         if (x.not) lines.push(`  - _What not to do:_ ${x.not.replace(/^Not (.)/, (_, c) => c.toUpperCase())}`);
       }
       for (const g of t.checklist || []) {
@@ -901,7 +1004,7 @@ const PregameRules = (() => {
       ? `<section><h2><span>${t.id}</span>${e(t.title)}</h2>${t.checklist.map((g) => `<h3>${e(g.title)}</h3><ul class="cl">${g.items.map((c) => `<li><label><input type="checkbox" ${checked[c.id] ? "checked" : ""}> ${e(c.text)}</label></li>`).join("")}</ul>`).join("")}</section>`
       : `<section><h2><span>${t.id}</span>${e(t.title)} <em>${e(t.badge)}</em></h2><ul>${t.items.map((x) => x.level
         ? `<li class="${x.level}"><b>${e(x.title)}</b> ${e(x.text)}</li>`
-        : `<li><b>${e(x.label)}</b><strong>${e(x.value)}</strong></li>`).join("")}</ul></section>`;
+        : `<li class="n-${x.need}"><b>${e(x.label)}${x.need === "must" ? " <i>Must</i>" : ""}</b><strong>${e(x.value)}</strong>${x.mine ? `<small>Yours · we recommend ${e(x.rec)}</small>` : ""}</li>`).join("")}</ul></section>`;
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title || bp.name)}</title>
 <style>
 :root{color-scheme:dark}body{margin:0;background:#0B0F19;color:#eef2f7;font:15px/1.45 -apple-system,system-ui,sans-serif;padding:16px;max-width:760px;margin:auto}
@@ -910,7 +1013,7 @@ h1{font-size:20px;margin:4px 0}p.s{color:#94a3b8;font-size:12px;margin:0 0 14px}
 .big small{display:block;color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:.06em}.big b{font-size:20px;color:#fbbf24}
 h2{font-size:15px;margin:18px 0 8px;display:flex;align-items:center;gap:8px}h2 span{background:#fbbf24;color:#0B0F19;border-radius:6px;padding:0 7px}h2 em{font-style:normal;color:#34d399;font-size:11px;text-transform:uppercase}
 h3{font-size:13px;color:#94a3b8;margin:12px 0 4px}ul{list-style:none;padding:0;margin:0}li{padding:8px 0;border-bottom:1px solid #1f2937}
-li b{display:block;font-size:12px;color:#94a3b8}li strong{font-size:16px}li.critical b{color:#fb7185}li.warn b{color:#fbbf24}li.tip b{color:#34d399}
+li b{display:block;font-size:12px;color:#94a3b8}li strong{font-size:16px}li b i{font-style:normal;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#fbbf24;margin-left:6px}li small{display:block;font-size:12px;color:#fbbf24;margin-top:2px}li.critical b{color:#fb7185}li.warn b{color:#fbbf24}li.tip b{color:#34d399}
 li.critical,li.warn,li.tip{font-size:13px}.cl li{font-size:14px}input{transform:scale(1.2);margin-right:6px}
 @media print{body{background:#fff;color:#000}.big div{background:#fff}.big b{color:#000}li{border-color:#ccc}}
 </style></head><body><h1>${e(title || bp.name)}</h1><p class="s">${e(bp.summary)}</p>
@@ -919,6 +1022,6 @@ ${bp.tiers.map(tier).join("")}${(() => { const F = typeof PregameField !== "unde
   }
 
   return { GAME, GAME_QS, RIGS, LENSES, RES, FPS, MODES, SPORTS, APERTURES, FOCALS, FRAMING, KITS, TIMES, SKIES, FILTERS, LEVELS, DEFAULTS,
-    normalize, build, name, markdown, cheatSheet, isoFor, ndStops, depth, sh, shV, fn, isoTxt, cm, near, ISOS, STOPS, SHUTTERS };
+    NEEDS, timeOf, clock, sunTimes, normalize, build, name, markdown, cheatSheet, isoFor, ndStops, depth, sh, shV, fn, isoTxt, cm, near, ISOS, STOPS, SHUTTERS };
 })();
 if (typeof module !== "undefined") module.exports = PregameRules;

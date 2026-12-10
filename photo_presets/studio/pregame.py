@@ -98,6 +98,8 @@ async def save_playbook(req: Request):
         raise HTTPException(400, "A playbook needs an id and its answers")
     book = {"id": str(body["id"])[:64], "name": str(body.get("name") or "Shot Hero")[:120], "answers": body["answers"],
             "checked": body.get("checked") if isinstance(body.get("checked"), dict) else {},
+            # your own settings, {setting key: value}, on top of the recommendation
+            "mine": {str(k)[:64]: str(v)[:120] for k, v in body["mine"].items()} if isinstance(body.get("mine"), dict) else {},
             "saved": body.get("saved"), "date": str(body.get("date") or "")[:10]}
     with _lock:
         books = [b for b in _load() if b.get("id") != book["id"]]

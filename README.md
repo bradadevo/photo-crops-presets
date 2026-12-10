@@ -582,6 +582,12 @@ standard optics, in `web/pregame-rules.js` (no fixed screens: tested on all 414,
 - **See it on a real photo** (on the triangle) opens the Stops Lab at the blueprint's settings and light.
 - No brand or model names in its copy: "Full-Frame Hybrid Body", "APS-C Hybrid Body".
 
+Every setting on the blueprint is labelled **Must**, **Should** or **Your call** and can be changed (its real values,
+or type your own): yours shows next to Shot Hero's recommendation with what it costs in this game's numbers, saved
+with the playbook (`mine` in pregame.json) and carried into the cheat sheet and exports. Daytime games take an exact
+kick-off hour on a sunrise-to-sunset slider. The standalone web app is ~/sideline-shot-hero; the engine files
+(`pregame-rules.js`, `pregame-learn.js`, `pregame-gear.js`, `pregame-field.js`) are kept the same in both.
+
 **Stops Lab** (**Stops Lab** on an evaluated photo in Evaluate, or **See it on a real photo** in Shot Hero): the
 photo redrawn live on the graphics card at other settings, to see what a stop, an aperture or a shutter speed
 does. Once per photo (a few seconds, cached) `clipcheck/lab.py` finds the people and how far everything was,

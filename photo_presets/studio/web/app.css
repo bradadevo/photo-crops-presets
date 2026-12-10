@@ -2375,3 +2375,51 @@ body.style-drag #strip-wrap::after { content: attr(data-drop); position: absolut
 .pg-teach b svg { width: 13px; height: 13px; }
 .pg-teach strong { color: #e2e8f0; font-weight: 600; }
 .pg-nw { white-space: nowrap; }
+
+/* Your own settings: Must / Should / Your call, yours against ours, and changing one */
+.pg-need { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font: 600 10px/1.6 var(--font-tech); letter-spacing: .06em; text-transform: uppercase; vertical-align: 1px; }
+.pg-need.n-must { color: #0B0F19; background: var(--amber); }
+.pg-need.n-should { color: var(--sky); border: 1px solid rgba(56, 189, 248, .4); }
+.pg-need.n-style { color: var(--pg-dim); border: 1px solid var(--pg-line); }
+.pg-yours { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: rgba(52, 211, 153, .14); color: var(--emerald); font: 600 10px/1.6 var(--font-tech); letter-spacing: .06em; text-transform: uppercase; vertical-align: 2px; }
+details.pg-set.is-mine { border-color: rgba(52, 211, 153, .45); }
+.pregame details.pg-set.is-mine summary .v { color: var(--emerald); }
+.pg-mine { margin: 0 0 12px; padding: 12px; border-radius: 10px; background: rgba(52, 211, 153, .06); border: 1px solid rgba(52, 211, 153, .25); }
+.pg-mine.lv-warn { background: rgba(251, 191, 36, .06); border-color: rgba(251, 191, 36, .3); }
+.pg-mine.lv-bad { background: rgba(251, 113, 133, .07); border-color: rgba(251, 113, 133, .35); }
+.pg-vs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+.pg-vs small { display: block; font: 600 10px var(--font-tech); letter-spacing: .1em; text-transform: uppercase; color: var(--pg-dim); }
+.pg-vs b { font-size: 15px; color: var(--emerald); } .pg-vs span + span b { color: #e2e8f0; }
+.pg-mine p { display: flex; gap: 8px; margin: 0 0 6px; font-size: 13px; line-height: 1.5; } .pg-mine p svg { width: 14px; height: 14px; flex: none; margin-top: 3px; }
+.pg-mine.lv-ok p svg { color: var(--emerald); } .pg-mine.lv-warn p svg { color: var(--amber); } .pg-mine.lv-bad p svg { color: var(--rose); }
+.pg-edit { margin-top: 12px; }
+.pg-edit-h { margin: 0 0 8px; font-size: 12px; color: var(--pg-dim); }
+.pg-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.pg-choices button { border: 1px solid var(--pg-line); background: var(--pg-bg); color: var(--text); border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.pg-choices button:hover { border-color: var(--amber); }
+.pg-choices button.on { border-color: var(--emerald); background: rgba(52, 211, 153, .12); color: var(--emerald); }
+.pg-choices small { font-size: 10px; color: var(--amber); text-transform: uppercase; letter-spacing: .06em; }
+.pg-own { display: flex; gap: 6px; flex-wrap: wrap; }
+.pg-own input { flex: 1; min-width: 160px; background: var(--pg-bg); border: 1px solid var(--pg-line); color: var(--text); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; }
+.pg-own input:focus { outline: none; border-color: var(--amber); }
+.pg-big div.mine { border-color: rgba(52, 211, 153, .5); }
+.pg-big div.mine b { color: var(--emerald); }
+.pg-big small em { font-style: normal; color: var(--emerald); margin-left: 4px; }
+.pg-big div > span { display: block; font-size: 11px; color: var(--pg-dim); margin-top: 2px; }
+.pg-minebar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 18px; padding: 10px 12px; border-radius: 10px; background: rgba(52, 211, 153, .07); border: 1px solid rgba(52, 211, 153, .25); font-size: 13px; color: var(--pg-sub); }
+.pg-minebar > i svg { width: 15px; height: 15px; color: var(--emerald); } .pg-minebar span { flex: 1; min-width: 200px; } .pg-minebar b { color: var(--emerald); }
+
+/* The kick-off hour: sunrise to sunset, golden hour marked */
+.pg-hour { margin-top: 12px; padding: 14px 16px; border-radius: 12px; background: var(--pg-card); border: 1px solid var(--pg-line); }
+.pg-hour-top { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.pg-hour-top b { font: 800 30px/1 var(--font-display); color: var(--amber); }
+.pg-hour-top span { font-size: 13px; color: var(--pg-sub); }
+.pg-hour-track { position: relative; padding: 6px 0; }
+.pg-hour-track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 8px; margin-top: -4px; border-radius: 99px; pointer-events: none;
+  background: linear-gradient(90deg, #fcd34d 0%, #fef3c7 30%, #fff7d6 50%, #fef3c7 70%, #fcd34d var(--gold), #fb923c 92%, #7c3aed 100%); opacity: .55; }
+.pg-hour input[type=range] { position: relative; width: 100%; appearance: none; -webkit-appearance: none; background: transparent; height: 28px; margin: 0; cursor: pointer; }
+.pg-hour input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--amber); border: 3px solid #0B0F19; box-shadow: 0 0 0 2px var(--amber); }
+.pg-hour input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--amber); border: 3px solid #0B0F19; }
+.pg-hour-ends { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--pg-dim); margin-top: 4px; }
+.pg-hour-ends span { display: inline-flex; align-items: center; gap: 4px; } .pg-hour-ends svg { width: 12px; height: 12px; color: var(--amber); }
+.pg-hour .faint { margin: 10px 0 0; font-size: 12px; }
