@@ -62,7 +62,7 @@
     const i = bp.inputs;
     if (i.sport !== "soccer") return null;
     const sw = i.sensor === "ff" ? 36 : 23.5;  // sensor width in mm (crop mode counts as APS-C: the engine set that)
-    const long = +i.focal, short = SHORT[long] || Math.round(long / 3);
+    const long = +i.focal, short = i.focalMin || SHORT[long] || Math.round(long / 3);
     const goals = i.goal && i.goal.length ? i.goal : ["shots", "faces", "team"];
     const mine = i.spot && i.spot.length ? i.spot : null;
     const spots = SOCCER.map((s) => {

@@ -65,6 +65,24 @@ for (const focal of [70, 200, 400, 600]) for (const time of Object.keys(R.TIMES)
   const bp = R.build(a); n++;
   if (/NaN|undefined|Infinity|(?<![\d.])1 stops\b|Sony|a7 ?IV|a6600|S-Log/i.test(JSON.stringify(bp) + R.markdown(bp) + R.cheatSheet(bp) + JSON.stringify(L.TERMS.map((t) => L.explain(t.id, bp))))) bad.push([sensor, lens, mode, sport, focal, time]);
 }
+// picked gear: every body with a spread of lenses; names only where gear was picked, formats the body records
+const G = require(process.argv[2].replace("pregame-rules.js", "pregame-gear.js")), gbad = [];
+const lensPick = ["s70200gm2", "t70180g2", "s200600g", "g135art", "s70350g", "t50400", "g56", "s85f18"];
+for (const b of G.BODIES) for (const glass of [null, ...lensPick]) for (const mode of Object.keys(R.MODES)) for (const sport of Object.keys(R.SPORTS))
+for (const time of Object.keys(R.TIMES)) for (const fps of [null, 24, 60, 120]) for (const res of [null, "4k", "1080"]) {
+  if (mode === "stills" && (fps || res)) continue;
+  const a = { cam: b.id, mode, sport, time, level: "advanced" }; if (glass) a.glass = glass; if (fps) a.fps = fps; if (res) a.res = res;
+  const bp = R.build(a), V = bp.numbers.video; n++;
+  const txt = JSON.stringify(bp) + R.markdown(bp) + R.cheatSheet(bp) + JSON.stringify(L.TERMS.map((t) => L.explain(t.id, bp)));
+  if (/NaN|undefined|Infinity|(?<![\d.])1 stops\b|S-Log/.test(txt) || bp.inputs.sensor !== (glass && b.sensor === "ff" && G.lens(glass).cov === "apsc" ? "apsc" : b.sensor)
+    || (V && G.formats(b, V.res)[V.fps] == null) || (glass && bp.inputs.aperture !== G.lens(glass).n[1])) gbad.push([b.id, glass, mode, sport, time, fps, res]);
+}
+const gear = { gbad: gbad.slice(0, 5), a7iv: R.build({ cam: "a7m4", mode: "video", time: "night", sport: "soccer" }).numbers.video.crop,
+  a7iii: R.build({ cam: "a7m3", mode: "video", sport: "soccer" }).numbers.video.fmt, a7iiiT: R.build({ cam: "a7m3", mode: "video", sport: "soccer", time: "night" }).numbers.video.tFlicker,
+  cap: R.build({ cam: "a9m3", glass: "g70200s", sport: "soccer" }).tiers[1].items.find((x) => x.label === "Drive mode").value,
+  ups: R.build({ cam: "a6400", glass: "s70350g", sport: "soccer", time: "night" }).ideal.upgrades.map((u) => u.kind),
+  noNames: R.build({ sensor: "apsc", aperture: 5.6, focal: 400, sport: "soccer", time: "night" }).ideal.upgrades.length,
+  search: G.search(G.BODIES, "a7iv").map((x) => x.id)[0] };
 const kids = R.build({ sport: "soccer", age: "kids", time: "night" }), pros = R.build({ sport: "soccer", age: "adults", time: "night" });
 const tags = (a) => R.build(a).ideal.items.map((x) => x.tag);
 const extra = { kidsT: kids.numbers.stills.t, prosT: pros.numbers.stills.t, wrongSport: R.normalize({ sport: "soccer", spot: "baseline" }).spot ?? null,
@@ -78,7 +96,7 @@ const gym = R.build({ mode: "stills", sport: "basketball", aperture: 2.8, focal:
 const vid = R.build({ mode: "video", sport: "soccer", aperture: 2.8, time: "noon", sky: "clear", level: "beginner" });
 console.log(JSON.stringify({ n, bad: bad.slice(0, 5), socIso: soc.numbers.stills.iso, gymIso: gym.numbers.stills.iso,
   gymT: gym.numbers.stills.t, nd: vid.numbers.video.nd, name: R.name({ sport: "soccer", mode: "hybrid", time: "8am", sky: "overcast" }, "2026-12-08"),
-  trade: L.trade(soc, 1 / 800, 2.8).iso / L.trade(soc, 1 / 1600, 2.8).iso, ...extra }));
+  trade: L.trade(soc, 1 / 800, 2.8).iso / L.trade(soc, 1 / 1600, 2.8).iso, ...extra, ...gear }));
 """
 
 
@@ -105,6 +123,11 @@ def test_engine_every_combination(tmp_path):
     assert out["standsShort"][0] == "short" and out["baselineOver"][0] == "over" and out["sidelineRight"][0] == "right"
     assert 4.5 < out["nd"] < 5.5  # noon sun, f/2.8, 1/125, ISO 100: about 5 stops of ND
     assert abs(out["trade"] - 0.5) < 1e-6  # a shutter twice as long needs half the ISO
+    assert out["gbad"] == []  # every body x lens: no gaps, the sensor and exact aperture carried, a format the body records
+    assert out["a7iv"] == 1.5 and out["a7iii"] == "1080p 60p" and abs(out["a7iiiT"] - 1 / 60) < 1e-9  # crops; no 4K 60p; no 1/120
+    assert out["cap"].startswith("Hi+ (15 fps)")  # a third-party lens on a fast body
+    assert "lens" in out["ups"] and "body" in out["ups"] and out["noNames"] == 0  # named upgrades only for picked gear
+    assert out["search"] == "a7m4"
 
 
 def test_playbooks_and_exports(tmp_path, monkeypatch):

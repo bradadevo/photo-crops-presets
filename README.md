@@ -515,8 +515,16 @@ picture, and plain rules.
   same minute gets its own name).
 The same checks run from Terminal in the clip-analyzer project.
 
-**Pregame tab** (before the game): seven questions (capture mode; sport; sensor, widest
-aperture and longest focal length, and optionally what the lenses are made for (an APS-C lens on a full-frame
+**Pregame tab** (before the game): seven questions (capture mode; sport; your camera and lens: tap the
+closest quick answers (sensor, widest aperture and longest focal length), or find the exact body and lens by name
+(`web/pregame-gear.js`: 21 E-mount bodies and about 40 Sony, Tamron and Sigma sports lenses, specs checked on the
+web in December 2026, price tiers $ to $$$$). A picked model rolls up into its quick answers (the a7 IV lights
+the Full-Frame card) and adds what the body really records (4K 60p crops 1.5x on an a7 IV; an a7 III has no 4K
+60p), whether it can set an exact 1/120 for LED lights (Variable Shutter, else 1/60), its burst speed and shutter
+(stacked and global bodies shoot Hi+ electronic; Tamron and Sigma lenses cap the fastest bodies at 15 fps), its
+clean ISO, stabilization, viewfinder, battery and card slots, the lens's exact aperture and range, and named
+upgrades with a price tier in the ideal setup (only for picked gear: the quick answers don't say the mount). The
+video format questions sit with the camera and grey out what it can't record. Optionally, what the lenses are made for (an APS-C lens on a full-frame
 body puts it in crop mode, and everything is worked out that way); framing and team colors; time and sky; filter, and for video (optional) what holds
 the camera (handheld, monopod, tripod or a 3-axis gimbal: it sets the stabilization, and a gimbal gets its mode,
 follow speed and balance, its own warnings for long lenses, a VND and hybrid stills, a checklist and a place in

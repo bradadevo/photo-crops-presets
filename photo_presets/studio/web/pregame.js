@@ -10,19 +10,19 @@ const pg = { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, 
 
 const PG_STEPS = [
   { title: "What are you capturing?", why: "Stills and video want different shutter speeds: stills freeze, video flows. Hybrid gets a recall-slot plan to switch in half a second.",
-    groups: [{ key: "mode", options: PGR.MODES, icons: { stills: "image", video: "film", hybrid: "layers" } },
-      { key: "res", label: "Video resolution (optional)", optional: true, options: PGR.RES },
-      { key: "fps", label: "Video frame rate (optional: skip and Pregame picks)", optional: true, options: PGR.FPS }] },
+    groups: [{ key: "mode", options: PGR.MODES, icons: { stills: "image", video: "film", hybrid: "layers" } }] },
   { title: "Which sport?", why: "Each sport has its own speed, distance and chaos: that sets the shutter floor, the focus area and how stubborn the tracking should be.",
     groups: [{ key: "sport", options: PGR.SPORTS }] },
   { title: (a) => `Your ${PGR.SPORTS[a.sport].label.toLowerCase()} game`, optional: true,
     why: "Optional, and each one sharpens the settings: where you stand sets the distance (the reach and the sharp zone), what you want to capture sets how fast the shutter must be (a bat at contact needs more than the bench), and younger players move slower, so the shutter can too. Pick as many as apply in each (the fastest shot and players set the shutter, your farthest spot the reach), or skip any of them.",
     groups: ["spot", "goal", "age"].map((key) => ({ key, game: true, label: PGR.GAME_QS[key] })) },
-  { title: "Your sensor and glass", why: "If you skip what the lenses are made for, they're taken to match the body. The widest aperture is how much light your lens can gather: f/2.8 is two stops (4x the light) more than f/5.6. The focal length sets how deep the sharp zone is at game distances.",
-    groups: [{ key: "sensor", label: "Sensor", options: { ff: { label: "Full-Frame Hybrid Body", sub: "Cleaner at high ISO" }, apsc: { label: "APS-C Hybrid Body", sub: "1.5x reach from the same lens" } } },
-      { key: "aperture", label: "Widest aperture", options: PGR.APERTURES },
+  { title: "Your camera and lens", why: "Tap the closest answers, or find your exact camera and lens: either works. Your exact gear adds what it really records, its burst speed and the upgrades worth having. The widest aperture is how much light your lens gathers: f/2.8 is two stops (4x the light) more than f/5.6.",
+    groups: [{ key: "sensor", label: "Camera", finder: "cam", options: { ff: { label: "Full-Frame Hybrid Body", sub: "Cleaner at high ISO" }, apsc: { label: "APS-C Hybrid Body", sub: "1.5x reach from the same lens" } } },
+      { key: "aperture", label: "Widest aperture", finder: "glass", finderLabel: "Lens", options: PGR.APERTURES },
       { key: "focal", label: "Longest focal length", options: PGR.FOCALS },
-      { key: "lens", label: "Lenses made for (optional)", optional: true, options: PGR.LENSES }] },
+      { key: "lens", label: "Lenses made for (optional)", optional: true, options: PGR.LENSES },
+      { key: "res", label: "Video resolution (optional)", optional: true, options: PGR.RES },
+      { key: "fps", label: "Video frame rate (optional: skip and Pregame picks)", optional: true, options: PGR.FPS }] },
   { title: "What's the shot?", why: "One player wants a wide aperture and a melted background; a play with several players needs a deeper sharp zone. Jersey color decides which way to nudge the exposure.",
     groups: [{ key: "framing", label: "Framing", options: PGR.FRAMING }, { key: "kit", label: "Team colors", options: PGR.KITS }] },
   { title: "When, and what's the light?", why: "Light sets everything else: noon sun is about 128 times brighter than stadium lights (7 stops). The 6 PM transition is the hardest light in sports.",
@@ -141,6 +141,17 @@ function pgVisible(group) {
     if (a.time === "indoor" || a.time === "night") return null;
     return Object.entries(group.options).filter(([k]) => k !== "lights");
   }
+  const GB = PGG && pg.answers.cam ? PGG.body(pg.answers.cam) : null, GL = PGG && pg.answers.glass ? PGG.lens(pg.answers.glass) : null;
+  if ((group.key === "res" || group.key === "fps") && GB) {  // what this body records: crops said, the impossible greyed out
+    const res = pg.answers.res || "4k", other = res === "4k" ? "1080" : "4k", nm = PGG.short(GB);
+    return Object.entries(group.options).map(([k, o]) => {
+      const f = group.key === "fps" ? PGG.formats(GB, res)?.[k] : null, g = group.key === "fps" ? PGG.formats(GB, other)?.[k] : null;
+      if (group.key === "res") { const top = Math.max(...Object.keys(PGG.formats(GB, k) || {}).map(Number)); return [k, { ...o, sub: `Up to ${top}p on your ${nm}` }]; }
+      if (f != null) return [k, { ...o, sub: f > 1.05 ? `${f}x crop at ${res === "4k" ? "4K" : "1080p"} on your ${nm}` : `Full width on your ${nm}` }];
+      if (g != null) return [k, { ...o, sub: `${other === "4k" ? "4K" : "1080p"} only on your ${nm}` }];
+      return [k, { ...o, sub: `Not on your ${nm}`, off: true }];
+    });
+  }
   if (group.key === "filter" && (a.time === "night" || a.time === "indoor" || a.time === "6pm")) {  // under lights: say so on each choice
     const dark = a.time !== "6pm";
     const sub = dark ? { none: "Recommended under lights", vnd: "Not recommended at night", cpl: "Not recommended at night", uv: "Off under lights: it ghosts the lamps" }
@@ -148,6 +159,88 @@ function pgVisible(group) {
     return Object.entries(group.options).map(([k, o]) => [k, { ...o, sub: sub[k] || o.sub }]);
   }
   return Object.entries(group.options);
+}
+
+const PGG = typeof PregameGear !== "undefined" ? PregameGear : null;
+/** Picked gear keeps the quick answers it rolls up to (so every question stays answered). */
+function pgRebucket() {
+  const l = PGG && pg.answers.glass ? PGG.lens(pg.answers.glass) : null, b = PGG && pg.answers.cam ? PGG.body(pg.answers.cam) : null;
+  if (pg.answers.glass && !l) delete pg.answers.glass;
+  if (pg.answers.cam && !b) delete pg.answers.cam;
+  if (l) Object.assign(pg.answers, PGG.bucket(l));
+  if (b) pg.answers.sensor = b.sensor;
+  delete pg.answers.focalMin;
+}
+/** The gear a quick-answer card stands for, when it was picked by name. */
+function pgFromGear(key, k) {
+  if (!PGG) return "";
+  const b = pg.answers.cam && PGG.body(pg.answers.cam), l = pg.answers.glass && PGG.lens(pg.answers.glass);
+  if (key === "sensor" && b && b.sensor === k) return PGG.short(b);
+  if (l && ["aperture", "focal", "lens"].includes(key) && String(PGG.bucket(l)[key]) === String(k)) return PGG.short(l);
+  return "";
+}
+const PG_FIND = {
+  cam: { label: "Find your camera", hint: "Try a7 IV, a6400, ZV…", list: () => PGG.BODIES,
+    group: (b) => b.sensor === "ff" ? "Full-Frame Hybrid Body" : "APS-C Hybrid Body",
+    order: ["Full-Frame Hybrid Body", "APS-C Hybrid Body"],
+    tags: (b) => [b.e >= 20 ? `${b.e} fps` : `${Math.max(b.e || 0, b.mech || 0) || "—"} fps`, PGG.formats(b, "4k")?.[60] === 1 ? "4K 60 full" : PGG.formats(b, "4k")?.[60] ? "4K 60 crop" : "4K 30", b.cine ? "Video-first" : b.read === "global" ? "Global shutter" : b.read === "fast" ? "Stacked" : "", b.used ? "Used" : ""].filter(Boolean),
+    sub: (b) => `${b.mp} MP · ${b.year} · ${PGG.TIERS[b.tier]}${PGG.BODY_NOTES[b.id] ? " · " + PGG.BODY_NOTES[b.id] : ""}` },
+  glass: { label: "Find your lens", hint: "Try 70-200, Tamron 180, Sigma 135…", list: () => PGG.LENSES,
+    group: (l) => `${l.maker} · ${l.prime ? "Primes" : "Zooms"}`,
+    order: ["Sony · Zooms", "Sony · Primes", "Tamron · Zooms", "Sigma · Zooms", "Sigma · Primes"],
+    tags: (l) => [PGG.range(l), PGG.apTxt(l), l.cov === "apsc" ? "APS-C" : "", l.ois ? "Stabilized" : ""].filter(Boolean),
+    sub: (l) => `${(l.g / 1000).toFixed(2)} kg · ${l.year} · ${PGG.TIERS[l.tier]}${l.note ? " · " + l.note : ""}` },
+};
+function pgFinder(kind) {
+  const F = PG_FIND[kind], id = pg.answers[kind], x = id && (kind === "cam" ? PGG.body(id) : PGG.lens(id));
+  return `<div class="pg-find" data-kind="${kind}">
+    <label class="pg-find-box${x ? " has" : ""}">${icon("search")}
+      <input type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="${F.label}"
+        placeholder="${x ? "" : `${F.label} (optional): ${F.hint}`}" value="">
+      ${x ? `<span class="pg-find-chip">${esc(kind === "cam" ? PGG.short(x) : x.name)}<button type="button" data-unpick="${kind}" title="Use the quick answers instead">${icon("x")}</button></span>` : ""}</label>
+    <div class="pg-find-list" role="listbox" hidden></div></div>`;
+}
+function pgFindList(kind, q, box) {
+  const F = PG_FIND[kind], all = PGG.search(F.list(), q), picked = pg.answers[kind];
+  // the group someone already tapped comes first: a model rolls up into it
+  const lead = kind === "cam" && pg.answers.sensor ? (pg.answers.sensor === "ff" ? "Full-Frame Hybrid Body" : "APS-C Hybrid Body") : null;
+  const order = [...F.order].sort((a, z) => (z === lead) - (a === lead));
+  let n = 0;
+  const html = order.map((g) => {
+    const items = all.filter((x) => F.group(x) === g).sort((a, z) => q.trim() ? 0 : (z.year || 0) - (a.year || 0));  // typed: best match first
+    if (!items.length) return "";
+    return `<div class="pg-find-g">${esc(g)}<span>${items.length}</span></div>` + items.map((x) => `<button type="button" role="option" class="pg-find-o${x.id === picked ? " on" : ""}" data-id="${x.id}" data-n="${n++}">
+      <b>${esc(PGG.short(x))}</b><span class="pg-find-tags">${F.tags(x).map((t) => `<i>${esc(t)}</i>`).join("")}</span><small>${esc(F.sub(x))}</small></button>`).join("");
+  }).join("");
+  box.innerHTML = html || `<p class="pg-find-none">Nothing matches “${esc(q)}”. Tap the closest quick answer below: it works just as well.</p>`;
+  return n;
+}
+function pgWireFinders(main) {
+  main.querySelectorAll(".pg-find").forEach((el) => {
+    const kind = el.dataset.kind, input = el.querySelector("input"), list = el.querySelector(".pg-find-list");
+    let at = -1;
+    const open = () => { pgFindList(kind, input.value, list); list.hidden = false; input.setAttribute("aria-expanded", "true"); at = -1; };
+    const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); };
+    const mark = () => list.querySelectorAll(".pg-find-o").forEach((o) => { o.classList.toggle("at", +o.dataset.n === at); if (+o.dataset.n === at) o.scrollIntoView({ block: "nearest" }); });
+    const pick = (id) => {
+      pg.answers[kind] = id;
+      if (kind === "glass") { const l = PGG.lens(id); if (pg.answers.sensor === "ff" && l.cov === "apsc") toast?.("An APS-C lens on a full-frame body: the blueprint works it out in crop mode."); }
+      pgRebucket(); pg.dirty = true; renderPgMain();
+      if (kind === "cam" && !pg.answers.glass) main.querySelector('.pg-find[data-kind="glass"] input')?.focus();  // a camera, then straight on to the lens
+    };
+    input.addEventListener("focus", open);
+    input.addEventListener("input", () => { open(); if (input.value.trim()) { at = 0; mark(); } });
+    input.addEventListener("keydown", (e) => {
+      const n = list.querySelectorAll(".pg-find-o").length;
+      if (e.key === "ArrowDown") { e.preventDefault(); if (list.hidden) open(); at = Math.min(n - 1, at + 1); mark(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); at = Math.max(0, at - 1); mark(); }
+      else if (e.key === "Enter") { e.preventDefault(); const o = list.querySelector(`.pg-find-o[data-n="${Math.max(0, at)}"]`); if (o) pick(o.dataset.id); }
+      else if (e.key === "Escape") { close(); input.blur(); }
+    });
+    list.addEventListener("mousedown", (e) => { const o = e.target.closest(".pg-find-o"); if (o) { e.preventDefault(); pick(o.dataset.id); } });
+    input.addEventListener("blur", () => setTimeout(close, 120));
+    el.querySelector("[data-unpick]")?.addEventListener("click", (e) => { e.preventDefault(); delete pg.answers[kind]; pg.dirty = true; renderPgMain(); });
+  });
 }
 
 function renderPgMain() {
@@ -173,6 +266,7 @@ function pgFirstOpen() {
 }
 
 function renderPgWizard(main) {
+  pgRebucket();
   const s = PG_STEPS[pg.step], a = PGR.normalize(pg.answers), last = pg.step === PG_STEPS.length - 1;
   const open = pgFirstOpen(), missing = pgMissing(pg.step), raw = pg.answers;
   const groups = s.groups.map((g) => ({ g, opts: pgVisible(g) })).filter((x) => x.opts);
@@ -181,9 +275,9 @@ function renderPgWizard(main) {
     <div class="pg-prog">${PG_STEPS.map((_, k) => `<button class="${k === pg.step ? "on" : k < open ? "done" : ""}" data-step="${k}" ${k > open ? "disabled" : ""} title="${k > open ? "Answer the questions before this one first" : `Question ${k + 1}`}">${k + 1}</button>`).join("")}<span class="faint">Question ${pg.step + 1} of ${PG_STEPS.length}</span></div>
     <h1>${esc(typeof s.title === "function" ? s.title(a) : s.title)}${s.optional ? ` <span class="pg-opt-tag">Optional</span>` : ""}</h1>
     <p class="pg-why">${icon("info")}<span>${pgLinked(s.why)}</span></p>
-    ${groups.map(({ g, opts }) => `<div class="pg-group">${g.label ? `<h3>${esc(g.label)}</h3>` : ""}
-      <div class="pg-opts${opts.length > 4 ? " many" : ""}">${opts.map(([k, o]) => `<button class="pg-opt${chosen(g, k) ? " on" : ""}" data-key="${g.key}" data-val="${esc(k)}"${g.optional ? ' data-opt="1"' : ""}>
-        ${g.icons?.[k] ? icon(g.icons[k]) : ""}<b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</button>`).join("")}</div></div>`).join("")}
+    ${groups.map(({ g, opts }) => `<div class="pg-group">${g.finderLabel && PGG ? `<h3>${esc(g.finderLabel)}</h3>${pgFinder(g.finder)}` : ""}${g.label ? `<h3>${esc(g.label)}</h3>` : ""}${g.finder && !g.finderLabel && PGG ? pgFinder(g.finder) : ""}
+      <div class="pg-opts${opts.length > 4 ? " many" : ""}">${opts.map(([k, o]) => `<button class="pg-opt${chosen(g, k) ? " on" : ""}${o.off ? " off" : ""}" data-key="${g.key}" data-val="${esc(k)}"${g.optional ? ' data-opt="1"' : ""}${o.off ? " disabled" : ""}>
+        ${g.icons?.[k] ? icon(g.icons[k]) : ""}<b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}${pgFromGear(g.key, k) ? `<em class="pg-from">${icon("check")} Your ${esc(pgFromGear(g.key, k))}</em>` : ""}</button>`).join("")}</div></div>`).join("")}
     ${a.sport === "basketball" && groups.some(({ g }) => g.key === "time") ? `<p class="faint">Basketball is indoors: the light is the gym's.</p>` : ""}
     <div class="pg-nav"><button class="btn ghost" id="pg-back" ${pg.step === 0 ? "hidden" : ""}>${icon("left")} Back</button>
       <button class="btn ghost" id="pg-clear" title="Clear every answer and start again from question 1">${icon("x")} Clear answers</button><span style="flex:1"></span>
@@ -191,8 +285,11 @@ function renderPgWizard(main) {
       ${open === PG_STEPS.length && !last ? `<button class="btn ghost" id="pg-jump">See the blueprint</button>` : ""}
       <button class="btn primary" id="pg-next" ${missing.length ? "disabled" : ""}>${last ? `${icon("check")} Build my Gameday Blueprint` : s.optional && !groups.some(({ g }) => raw[g.key] != null) ? `Skip ${icon("right")}` : `Next ${icon("right")}`}</button></div></div>`;
   paintIcons(main);
+  pgWireFinders(main);
   main.querySelectorAll(".pg-opt").forEach((b) => b.onclick = () => {
     const v = b.dataset.val, key = b.dataset.key;
+    if (key === "sensor" && pg.answers.cam && PGG.body(pg.answers.cam)?.sensor !== v) delete pg.answers.cam;
+    if (["aperture", "focal", "lens"].includes(key) && pg.answers.glass && String(PGG.bucket(PGG.lens(pg.answers.glass))[key]) !== v) delete pg.answers.glass;
     if (s.optional) {  // as many as apply: a tap adds or removes one
       const now = new Set(PGR.normalize(pg.answers)[key] || []);
       now.has(v) ? now.delete(v) : now.add(v);
@@ -213,6 +310,7 @@ function pgBuild() {
   const open = pgFirstOpen();
   if (open < PG_STEPS.length) { pg.step = open; renderPgMain(); return; }  // (never a blueprint from answers nobody gave)
   pg.answers = PGR.normalize(pg.answers);
+  pgRebucket();
   pg.answeredOnce = true;
   if (!pg.nameEdited) pg.name = PGR.name(pg.answers);
   pg.view = "blueprint"; pg.quiz = {}; pg.tri = null;

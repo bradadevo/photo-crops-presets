@@ -179,10 +179,10 @@ const PregameLearn = (() => {
       q.push({ q: `The light drops 2 stops ${i.time === "6pm" ? "as the sun sets" : "when a cloud covers the sun"}. Your shutter and aperture stay put. What does Auto ISO do?`,
         options: ["Doubles", "Goes up 4x", "Halves"], answer: 1,
         why: `Two stops is 2 x 2 = 4 times less light, so ISO goes up 4x: from ${iso(s.iso)} to about ${iso(s.iso * 4)}.` + (drop > 2.5 ? ` (At this game's dusk it's about ${drop.toFixed(0)} stops: ${iso(s.iso)} to ${iso(s.isoEnd)}.)` : "") });
-      const a = i.aperture, b = a === 2.8 ? 5.6 : a === 4 ? 8 : 11;
+      const a = i.aperture, nr = (x) => R.STOPS.reduce((p, q) => Math.abs(q - x) < Math.abs(p - x) ? q : p), b = nr(a * 2), mid = nr(a * 1.41);
       q.push({ q: `For a group shot you go from f/${a} to f/${b}. How much light do you give up?`,
         options: ["1 stop", "2 stops (a quarter of the light)", "4 stops"], answer: 1,
-        why: `f/${a} → f/${a === 2.8 ? 4 : a === 4 ? 5.6 : 8} → f/${b}: two full stops (each about x1.4). In return the sharp zone gets about twice as deep: ${R.cm(R.depth(a, s.f, s.d, i.sensor === "ff" ? 0.02 : 0.013))} → ${R.cm(R.depth(b, s.f, s.d, i.sensor === "ff" ? 0.02 : 0.013))}.` });
+        why: `f/${a} → f/${mid} → f/${b}: two full stops (each about x1.4). In return the sharp zone gets about twice as deep: ${R.cm(R.depth(a, s.f, s.d, i.sensor === "ff" ? 0.02 : 0.013))} → ${R.cm(R.depth(b, s.f, s.d, i.sensor === "ff" ? 0.02 : 0.013))}.` });
       q.push({ q: "During warmups the zebras flash all over the white jerseys. What do you change?",
         options: ["Exposure compensation down, a third of a stop at a time", "ISO up", "AF tracking sensitivity"], answer: 0,
         why: "Stripes mean pure white with no detail. Darken until they just stop: the faces stay fine, the shirts keep their folds and logos. ISO up would make it worse." });
