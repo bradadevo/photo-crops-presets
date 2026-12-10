@@ -91,7 +91,7 @@ function renderPgBooks() {
 }
 
 function pgNew() {
-  Object.assign(pg, { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {}, quiz: {}, tri: null, dirty: false });
+  Object.assign(pg, { view: "wizard", step: 0, answers: {}, name: "", nameEdited: false, id: null, checked: {}, quiz: {}, tri: null, dirty: false, back: null });
   renderPgBooks(); renderPgMain();
 }
 
@@ -247,6 +247,7 @@ function renderPgMain() {
   const main = $("#pg-main");
   if (!main) return;
   if (pg.view === "wizard") return renderPgWizard(main);
+  if (pg.view === "review") return renderPgReview(main);
   renderPgBlueprint(main);
 }
 
@@ -263,6 +264,44 @@ function pgFirstOpen() {
     if (pgMissing(k).length) return k;
   }
   return PG_STEPS.length;
+}
+
+/** Every answer on one page: a returning shooter changes the one thing that's different today and goes. */
+function renderPgReview(main) {
+  pgRebucket();
+  const a = PGR.normalize(pg.answers), open = pgFirstOpen();
+  const rows = PG_STEPS.map((st0, k) => {
+    const groups = st0.groups.map((g) => ({ g, opts: pgVisible(g) })).filter((x) => x.opts);
+    const parts = groups.map(({ g, opts }) => {
+      const gear = g.finder && pg.answers[g.finder] && PGG ? (g.finder === "cam" ? PGG.short(PGG.body(pg.answers.cam)) : PGG.lens(pg.answers.glass).name) : null;
+      if (gear) return { txt: gear, on: true };
+      if (g.finder === "glass" || (g.key === "focal" && pg.answers.glass) || (g.key === "lens" && pg.answers.glass)) {
+        if (pg.answers.glass) return null;  // (the lens's name says its aperture and range)
+      }
+      const vals = g.game ? (a[g.key] || []) : pg.answers[g.key] != null ? [String(pg.answers[g.key])] : [];
+      const labels = vals.map((v) => opts.find(([k2]) => String(k2) === String(v))?.[1]?.label).filter(Boolean);
+      if (labels.length) return { txt: labels.join(" + "), on: true };
+      if (!(g.optional || st0.optional)) return { txt: "Needs an answer", need: true };
+      // skipped: say what Pregame assumes instead, where it assumes something
+      return g.key === "rig" ? { txt: "Handheld (assumed)", skip: true } : g.key === "fps" ? { txt: "Video format: Pregame's pick", skip: true } : null;
+    }).filter(Boolean);
+    if (!parts.length) parts.push({ txt: "Skipped (optional)", skip: true });
+    const title = typeof st0.title === "function" ? st0.title(a) : st0.title;
+    return `<button class="pg-rev-row${parts.some((x) => x.need) ? " need" : ""}" data-rstep="${k}"><span class="pg-rev-n">${k + 1}</span>
+      <span class="pg-rev-q">${esc(title)}</span><span class="pg-rev-a">${parts.map((x) => `<i class="${x.need ? "need" : x.skip ? "skip" : ""}">${esc(x.txt)}</i>`).join("")}</span>
+      <span class="pg-rev-go">Change ${icon("right")}</span></button>`;
+  }).join("");
+  main.innerHTML = `<div class="pg-wiz pg-rev">
+    <h1>Your answers</h1>
+    <p class="pg-why">${icon("info")}<span>Tap any answer to change it; everything else stays as it is. A new game is usually one change: the time, the light or the field.</span></p>
+    <div class="pg-rev-list">${rows}</div>
+    <div class="pg-nav"><button class="btn ghost" id="pg-clear" title="Clear every answer and start again from question 1">${icon("x")} Clear answers</button><span style="flex:1"></span>
+      ${open < PG_STEPS.length ? `<span class="pg-need">Question ${open + 1} needs an answer</span>` : ""}
+      <button class="btn primary" id="pg-rbuild" ${open < PG_STEPS.length ? "disabled" : ""}>${icon("check")} Build my Gameday Blueprint</button></div></div>`;
+  paintIcons(main);
+  main.querySelectorAll("[data-rstep]").forEach((b) => b.onclick = () => { pg.view = "wizard"; pg.step = +b.dataset.rstep; pg.back = "review"; renderPgMain(); });
+  $("#pg-clear").onclick = () => pgStartOver();
+  $("#pg-rbuild").onclick = () => pgBuild();
 }
 
 function renderPgWizard(main) {
@@ -283,7 +322,8 @@ function renderPgWizard(main) {
       <button class="btn ghost" id="pg-clear" title="Clear every answer and start again from question 1">${icon("x")} Clear answers</button><span style="flex:1"></span>
       ${missing.length ? `<span class="pg-need">Pick ${missing.length > 1 ? "one in each row" : "one"} to go on</span>` : ""}
       ${open === PG_STEPS.length && !last ? `<button class="btn ghost" id="pg-jump">See the blueprint</button>` : ""}
-      <button class="btn primary" id="pg-next" ${missing.length ? "disabled" : ""}>${last ? `${icon("check")} Build my Gameday Blueprint` : s.optional && !groups.some(({ g }) => raw[g.key] != null) ? `Skip ${icon("right")}` : `Next ${icon("right")}`}</button></div></div>`;
+      ${pg.back !== "review" && open === PG_STEPS.length ? `<button class="btn ghost" id="pg-torev" title="Every answer on one page">All answers</button>` : ""}
+      <button class="btn primary" id="pg-next" ${missing.length ? "disabled" : ""}>${pg.back === "review" ? `${icon("check")} Back to your answers` : last ? `${icon("check")} Build my Gameday Blueprint` : s.optional && !groups.some(({ g }) => raw[g.key] != null) ? `Skip ${icon("right")}` : `Next ${icon("right")}`}</button></div></div>`;
   paintIcons(main);
   pgWireFinders(main);
   main.querySelectorAll(".pg-opt").forEach((b) => b.onclick = () => {
@@ -297,16 +337,21 @@ function renderPgWizard(main) {
     } else if (b.dataset.opt && String(pg.answers[key]) === v) delete pg.answers[key];  // an optional answer: tap again to clear
     else pg.answers[key] = isNaN(+v) ? v : +v;
     pg.dirty = true;
+    if (groups.length === 1 && !s.optional && pg.back === "review") { pgBackToReview(); return; }
     if (groups.length === 1 && !s.optional && !last) { pg.step++; renderPgMain(); } else renderPgMain();
   });
   main.querySelectorAll("[data-step]").forEach((b) => b.onclick = () => { pg.step = +b.dataset.step; renderPgMain(); });
   $("#pg-clear").onclick = () => pgStartOver();
   $("#pg-back").onclick = () => { pg.step = Math.max(0, pg.step - 1); renderPgMain(); };
   $("#pg-jump")?.addEventListener("click", () => pgBuild());
-  $("#pg-next").onclick = () => missing.length ? null : last ? pgBuild() : (pg.step++, renderPgMain());
+  $("#pg-next").onclick = () => missing.length ? null : pg.back === "review" ? pgBackToReview() : last ? pgBuild() : (pg.step++, renderPgMain());
+  $("#pg-torev")?.addEventListener("click", () => pgBackToReview());
 }
 
+function pgBackToReview() { pg.view = "review"; pg.back = null; renderPgMain(); }
+
 function pgBuild() {
+  pg.back = null;
   const open = pgFirstOpen();
   if (open < PG_STEPS.length) { pg.step = open; renderPgMain(); return; }  // (never a blueprint from answers nobody gave)
   pg.answers = PGR.normalize(pg.answers);
@@ -410,7 +455,7 @@ function renderPgBlueprint(main) {
   main.querySelector(".pf-wrap")?.addEventListener("mouseleave", () => pickSpot(null, false));
   $("#pg-whyall").onchange = (e) => { pg.whyAll = e.target.checked; main.querySelectorAll("details.pg-set, details.pg-alert").forEach((d) => { d.open = pg.whyAll || d.classList.contains("is-critical"); }); };
   $("#pg-over").onclick = () => pgStartOver("Started over");
-  $("#pg-edit").onclick = () => { pg.view = "wizard"; pg.step = 0; renderPgMain(); };
+  $("#pg-edit").onclick = () => { pg.view = "review"; renderPgMain(); };
   $("#pg-save").onclick = pgSave;
   $("#pg-name").oninput = (e) => { pg.name = e.target.value; pg.nameEdited = true; pg.dirty = true; $("#pg-save").innerHTML = `${icon("save")} Save`; paintIcons($("#pg-save")); };
   $("#pg-exp").onclick = (e) => { e.stopPropagation(); $("#pg-exp-menu").hidden = !$("#pg-exp-menu").hidden; };
