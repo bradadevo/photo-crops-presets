@@ -105,7 +105,7 @@
       <circle cx="11" cy="34" r=".3" fill="rgba(255,255,255,.8)"/><circle cx="94" cy="34" r=".3" fill="rgba(255,255,255,.8)"/>
       ${arc(16.5, 1)}${arc(88.5, 0)}
       <path d="M 0 1 A 1 1 0 0 0 1 0 M 104 0 A 1 1 0 0 0 105 1 M 105 67 A 1 1 0 0 0 104 68 M 1 68 A 1 1 0 0 0 0 67" ${L}/>
-      <rect x="-2" y="30.34" width="2" height="7.32" fill="rgba(255,255,255,.1)" ${L}/><rect x="105" y="30.34" width="2" height="7.32" fill="rgba(255,255,255,.1)" ${L}/>`;
+      <rect x="-2" y="30.34" width="2" height="7.32" fill="rgba(255,255,255,.1)" ${L.replace('fill="none" ', "")}/><rect x="105" y="30.34" width="2" height="7.32" fill="rgba(255,255,255,.1)" ${L.replace('fill="none" ', "")}/>`;
   }
 
   // From the spot (the tip) to the action: the soft wedge is the area you'll follow the play through; the bright
