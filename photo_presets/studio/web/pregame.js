@@ -534,13 +534,7 @@ function renderPgBlueprint(main) {
       <div class="pg-acts">
         <button class="btn ghost" id="pg-over" title="A blank gameplan: clear every answer and start from question 1">${icon("plus")} Start over</button>
         <button class="btn ghost" id="pg-edit">${icon("left")} Edit answers</button>
-        <div class="menu-wrap"><button class="btn ghost" id="pg-exp" aria-haspopup="menu">${icon("export")} Export <i data-i="chev"></i></button>
-          <div class="menu" id="pg-exp-menu" role="menu" hidden>
-            <button role="menuitem" data-x="photos">Add to Photos<small>Phone-screen pictures in a Shot Hero album: iCloud Photos puts them on your iPhone</small></button>
-            <button role="menuitem" data-x="airdrop">AirDrop to iPhone<small>As pictures, so they land in Photos. Unlock the phone first so it shows up fast</small></button>
-            <button role="menuitem" data-x="pdf">Save the cheat sheet PDF<small>Any phone opens it: text or email it</small></button>
-            <button role="menuitem" data-x="sheet">Open the cheat sheet in the browser<small>To print it</small></button>
-            <button role="menuitem" data-x="md">Markdown and JSON<small>Into ~/Documents/Sideline Shot Hero</small></button></div></div>
+        <button class="btn pg-send" id="pg-send" title="The cheat sheet as pictures, into your iPhone's Photos">${icon("photos")} Send to iPhone</button>
         <button class="btn primary" id="pg-save">${icon("save")} ${pg.id && !pg.dirty ? "Saved" : "Save"}</button></div></header>
     <div class="pg-big">${bp.big.map((b) => `<div class="${b.mine ? "mine" : ""}"><small>${esc(b.k)}${b.mine ? ` <em>Yours</em>` : ""}</small><b>${esc(b.v)}</b>${b.mine ? `<span>We recommend ${esc(b.rec)}</span>` : ""}</div>`).join("")}</div>
     ${bp.mine ? `<div class="pg-minebar">${icon("edit")}<span><b>${bp.mine} setting${bp.mine === 1 ? " is" : "s are"} yours.</b> Each one shows ours next to it, and what it costs.</span><button class="pg-link" id="pg-reset-all">Back to all of ours</button></div>` : ""}
@@ -584,8 +578,7 @@ function renderPgBlueprint(main) {
   $("#pg-exgo")?.addEventListener("click", () => pgStart());
   $("#pg-save").onclick = pgSave;
   $("#pg-name").oninput = (e) => { pg.name = e.target.value; pg.nameEdited = true; pg.dirty = true; $("#pg-save").innerHTML = `${icon("save")} Save`; paintIcons($("#pg-save")); };
-  $("#pg-exp").onclick = (e) => { e.stopPropagation(); $("#pg-exp-menu").hidden = !$("#pg-exp-menu").hidden; };
-  main.querySelectorAll("[data-x]").forEach((b) => b.onclick = () => { $("#pg-exp-menu").hidden = true; pgExport(bp, b.dataset.x); });
+  $("#pg-send").onclick = () => pgSend(bp);
   main.querySelectorAll("[data-c]").forEach((c) => c.onchange = () => {
     pg.checked[c.dataset.c] = c.checked;
     if (pg.id && !pg.dirty) api("/api/pregame/playbooks", { playbook: { id: pg.id, name: pg.name, answers: pg.answers, checked: pg.checked, mine: pg.mine, saved: new Date().toISOString() } }, { quiet: true });
@@ -625,6 +618,24 @@ function pgMineSaved() {
   else pg.dirty = true;
 }
 function pgKeepScroll() { const m = $("#pg-main"), y = m.scrollTop; renderPgMain(); m.scrollTop = y; }
+
+/** Send to iPhone: two clear ways into the iPhone's Photos, each with its steps; the other formats under Other ways. */
+function pgSend(bp) {
+  const m = modal(`<header><h2>${icon("photos")} Send the cheat sheet to your iPhone</h2><button class="icon-btn" data-close aria-label="Close" style="margin-left:auto">${icon("x")}</button></header>
+    <div class="body pg-send-body">
+      <p class="pg-send-lead">It goes as pictures, one phone screen each, so it opens in <b>Photos</b>, works with no signal at the field, and you swipe through it like pages.</p>
+      <button class="pg-way" data-x="airdrop"><span class="pg-way-h">${icon("airdrop")} AirDrop to your iPhone <em>Fastest</em></span>
+        <ol><li><span>Unlock your iPhone and keep it close (Wi-Fi and Bluetooth on).</span></li><li><span>Click here. An AirDrop window opens: click your iPhone.</span></li><li><span>On the iPhone the pictures land straight in <b>Photos</b>.</span></li></ol></button>
+      <button class="pg-way" data-x="photos"><span class="pg-way-h">${icon("photos")} Put them in a Shot Hero album</span>
+        <ol><li><span>Click here: Photos on this Mac adds them to an album called Shot Hero.</span></li><li><span>iCloud Photos brings it to your iPhone, usually in under a minute.</span></li><li><span>On the iPhone: <b>Photos > Albums > Shot Hero</b>.</span></li></ol></button>
+      <details class="more"><summary>Other ways to take it <i data-i="chev"></i></summary><div class="inner pg-send-other">
+        <button class="btn ghost" data-x="pdf">Save it as a PDF (any phone opens it: text or email it)</button>
+        <button class="btn ghost" data-x="sheet">Open it in the browser (to print it)</button>
+        <button class="btn ghost" data-x="md">Markdown and JSON, into ~/Documents/Sideline Shot Hero</button></div></details>
+    </div>`);
+  m.classList.add("pg-send-modal");
+  m.querySelectorAll("[data-x]").forEach((b) => b.onclick = () => { closeModal(); pgExport(bp, b.dataset.x); });
+}
 
 async function pgExport(bp, how) {
   const name = ($("#pg-name")?.value || "").trim() || bp.name;

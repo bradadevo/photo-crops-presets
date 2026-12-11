@@ -2424,3 +2424,20 @@ details.pg-set.is-mine { border-color: rgba(52, 211, 153, .45); }
 .pg-hour-ends span { display: inline-flex; align-items: center; gap: 4px; } .pg-hour-ends svg { width: 12px; height: 12px; color: var(--amber); }
 .pg-hour .faint { margin: 10px 0 0; font-size: 12px; }
 .pgh-tag-line { margin: -6px 0 14px; font: 700 20px/1.3 var(--font-tech); color: #f8fafc; letter-spacing: .01em; }
+
+/* Shot Hero: Send to iPhone, the button and its dialog */
+.btn.pg-send { background: rgba(251, 191, 36, .14); border-color: rgba(251, 191, 36, .55); color: #fde68a; font-weight: 700; }
+.btn.pg-send:hover { background: rgba(251, 191, 36, .24); color: #fff; }
+.pg-send-modal header h2 { display: flex; align-items: center; gap: 9px; }
+.pg-send-modal header h2 i { color: #fbbf24; }
+.pg-send-lead { margin: 0; color: var(--muted); line-height: 1.5; } .pg-send-lead b { color: var(--text); }
+.pg-way { display: block; width: 100%; text-align: left; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line-2);
+  background: var(--panel-2); color: var(--text); cursor: pointer; transition: border-color .12s, background .12s; }
+.pg-way:hover { border-color: #fbbf24; background: rgba(251, 191, 36, .08); }
+.pg-way-h { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 800; color: #fde68a; }
+.pg-way-h em { font-style: normal; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #0B0F19; background: #fbbf24; border-radius: 5px; padding: 2px 6px; }
+.pg-way ol { margin: 10px 0 0; padding: 0; list-style: none; counter-reset: st; display: flex; flex-direction: column; gap: 6px; }
+.pg-way li { counter-increment: st; display: grid; grid-template-columns: 22px 1fr; gap: 8px; color: var(--muted); line-height: 1.4; }
+.pg-way li::before { content: counter(st); width: 20px; height: 20px; border-radius: 50%; background: var(--panel-3); color: var(--text); font-weight: 700; font-size: 12px; display: grid; place-items: center; }
+.pg-way li b { color: var(--text); }
+.pg-send-other { align-items: stretch; } .pg-send-other .btn { justify-content: flex-start; white-space: normal; height: auto; min-height: 34px; text-align: left; }
