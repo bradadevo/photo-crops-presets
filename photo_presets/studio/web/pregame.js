@@ -517,7 +517,7 @@ function renderPgBlueprint(main) {
   if (field) {
     const sel = field.spots.some((x) => x.id === pg.spotSel) ? pg.spotSel : field.best;
     const at = bp.tiers.findIndex((t) => t.id === 2);
-    tierHtml.splice(at + 1, 0, `<section class="pg-tier pg-field">${head("⌖", "Where to stand", `From each spot, a triangle to the action it's for: the soft one is the area you follow the play through, the bright one inside it what your ${field.long}mm lens frames there.${field.mine ? " Your spots are bright; the others are worth it if you can move." : ""}`, "Aerial view", "pin")}
+    tierHtml.splice(at + 1, 0, `<section class="pg-tier pg-field">${head(`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22.6s7.6-6.7 7.6-12.8a7.6 7.6 0 0 0-15.2 0c0 6.1 7.6 12.8 7.6 12.8z"/><circle cx="12" cy="9.8" r="2.9" fill="#4ade80"/></svg>`, "Where to stand", `From each spot, a triangle to the action it's for: the soft one is the area you follow the play through, the bright one inside it what your ${field.long}mm lens frames there.${field.mine ? " Your spots are bright; the others are worth it if you can move." : ""}`, "Aerial view", "pin")}
       <div class="pf-wrap"><div class="pf-main"><div class="pf-field" id="pf-field">${PregameField.svg(field, sel)}</div>
         <div class="pf-legend"><span><i class="lg-dot"></i>Where you stand</span><span><i class="lg-area"></i>The area you follow the play through</span><span><i class="lg-lens"></i>What your lens frames at a time (zoomed to fit one player)</span></div>
         <p class="pf-note">Hover or tap a spot. Teams change ends at half time: spot 5 becomes the attacking end. Pick the side of the field that puts the sun behind you.</p></div>

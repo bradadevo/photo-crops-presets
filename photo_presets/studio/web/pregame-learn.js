@@ -276,7 +276,7 @@ const PregameLearn = (() => {
     if (x.key === "frame-rate" && /\b(24|30)p/.test(low)) return { level: "warn", text: "No slow motion, and fast play judders on pans. Fine for interviews and the crowd." };
     if (x.key === "frame-rate" && /120p/.test(low)) return { level: "warn", text: "A stop less light than 60p, and bigger files: usually overkill for a highlight reel." };
     return must ? { level: "warn", text: `A Must: Shot Hero recommends ${rec} for this game. ${x.not ? x.not.replace(/^Not [^:]+: /, "").replace(/^./, (c) => c.toUpperCase()) : ""}`.trim() }
-      : { level: "ok", text: x.need === "style" ? "Your call: set it the way you like." : `Shot Hero recommends ${rec}; yours is saved.` };
+      : { level: "ok", text: x.need === "style" ? "Less critical: set it the way you like." : `Shot Hero recommends ${rec}; yours is saved.` };
   }
 
   return { TERMS, termsIn, explain, trade, quiz, cost };
