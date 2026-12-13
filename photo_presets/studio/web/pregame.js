@@ -399,11 +399,11 @@ function renderPgWizard(main) {
   main.innerHTML = `<div class="pg-wiz">
     <div class="pg-prog"><button class="pg-home-btn" id="pg-home" title="Sideline Shot Hero home">${icon("left")}</button>${PG_STEPS.map((_, k) => `<button class="${k === pg.step ? "on" : k < open ? "done" : ""}" data-step="${k}" ${k > open ? "disabled" : ""} title="${k > open ? "Answer the questions before this one first" : `Question ${k + 1}`}">${k + 1}</button>`).join("")}<span class="faint">Question ${pg.step + 1} of ${PG_STEPS.length}</span></div>
     <h1>${esc(typeof s.title === "function" ? s.title(a) : s.title)}${s.optional ? ` <span class="pg-opt-tag">Optional</span>` : ""}</h1>
-    <p class="pg-why">${icon("info")}<span>${pgLinked(s.why)}</span></p>
     ${groups.map(({ g, opts }) => `<div class="pg-group">${g.finderLabel && PGG ? `<h3>${esc(g.finderLabel)}</h3>${pgFinder(g.finder)}` : ""}${g.label ? `<h3>${esc(g.label)}</h3>` : ""}${g.finder && !g.finderLabel && PGG ? pgFinder(g.finder) : ""}
       <div class="pg-opts${opts.length > 4 ? " many" : ""}">${opts.map(([k, o]) => `<button class="pg-opt${chosen(g, k) ? " on" : ""}${o.off ? " off" : ""}" data-key="${g.key}" data-val="${esc(k)}"${g.optional ? ' data-opt="1"' : ""}${o.off ? " disabled" : ""}>
         ${g.icons?.[k] ? icon(g.icons[k]) : ""}<b>${esc(o.label)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}${pgFromGear(g.key, k) ? `<em class="pg-from">${icon("check")} Your ${esc(pgFromGear(g.key, k))}</em>` : ""}</button>`).join("")}</div>${g.key === "time" && pgVal("time") === "day" ? pgHourPicker() : ""}</div>`).join("")}
     ${a.sport === "basketball" && groups.some(({ g }) => g.key === "time") ? `<p class="faint">Basketball is indoors: the light is the gym's.</p>` : ""}
+    <div class="pg-ask"><b>Why we ask</b><p>${pgLinked(s.why)}</p></div>
     <div class="pg-nav"><button class="btn ghost" id="pg-back" ${pg.step === 0 ? "hidden" : ""}>${icon("left")} Back</button>
       <button class="btn ghost" id="pg-clear" title="Clear every answer and start again from question 1">${icon("x")} Clear answers</button><span style="flex:1"></span>
       ${missing.length ? `<span class="pg-need">Pick ${missing.length > 1 ? "one in each row" : "one"} to go on</span>` : ""}

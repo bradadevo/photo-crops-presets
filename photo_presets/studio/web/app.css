@@ -2441,3 +2441,9 @@ details.pg-set.is-mine { border-color: rgba(52, 211, 153, .45); }
 .pg-way li::before { content: counter(st); width: 20px; height: 20px; border-radius: 50%; background: var(--panel-3); color: var(--text); font-weight: 700; font-size: 12px; display: grid; place-items: center; }
 .pg-way li b { color: var(--text); }
 .pg-send-other { align-items: stretch; } .pg-send-other .btn { justify-content: flex-start; white-space: normal; height: auto; min-height: 34px; text-align: left; }
+
+/* Under a question's choices: why it matters (labelled, so it never reads as a warning) */
+.pg-ask { margin: 22px 0 0; padding: 2px 0 2px 14px; border-left: 3px solid rgba(251, 191, 36, .55); }
+.pg-ask b { display: block; font: 700 10px var(--font-tech); letter-spacing: .14em; text-transform: uppercase; color: var(--amber); margin-bottom: 4px; }
+.pg-ask p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; max-width: 70ch; }
+.pg-wiz > h1 { margin-bottom: 18px; }
